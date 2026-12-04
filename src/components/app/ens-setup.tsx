@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createWalletClient, custom, keccak256, parseAbi, toHex, zeroAddress, type Address, type EIP1193Provider } from "viem";
 import { chain, publicClient } from "@/lib/wallet/chain";
-import { AddressLink, Panel, StatusLine, errorText, type Status } from "./ui";
+import { AddressLink, Panel, StatusLine, errorText, short, type Status } from "./ui";
 
 /**
  * One-time ENS wiring, signed by the payee.eth owner's own wallet (MetaMask). This page only prepares
@@ -14,18 +14,39 @@ import { AddressLink, Panel, StatusLine, errorText, type Status } from "./ui";
 const ETH_REGISTRY = (process.env.NEXT_PUBLIC_ENS_ETH_REGISTRY || "0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4") as Address;
 const PARENT_LABEL = process.env.NEXT_PUBLIC_ENS_PARENT || "payee";
 const WALLET_RESOLVER = (process.env.NEXT_PUBLIC_WALLET_RESOLVER || undefined) as Address | undefined;
+const VAULT_RESOLVER = (process.env.NEXT_PUBLIC_VAULT_RESOLVER || undefined) as Address | undefined;
 const ROLE_SET_RESOLVER = 1n << 24n;
+const ROLE_SET_SUBREGISTRY = 1n << 20n;
+const ADMIN = (role: bigint) => role << 128n;
+// Every role, in EnhancedAccessControl's one-nybble-per-role layout (32 roles + their admin roles).
+const ALL_ROLES = BigInt("0x" + "1".repeat(64));
+// On payee.eth itself only resolver and subregistry matter; transfer and renewal stay as they are.
+const PARENT_LOCK = ROLE_SET_RESOLVER | ROLE_SET_SUBREGISTRY | ADMIN(ROLE_SET_RESOLVER) | ADMIN(ROLE_SET_SUBREGISTRY);
+
 const registryAbi = parseAbi([
   "function getSubregistry(string label) view returns (address)",
   "function getResolver(string label) view returns (address)",
   "function hasRoles(uint256 anyId, uint256 roleBitmap, address account) view returns (bool)",
   "function setResolver(uint256 anyId, address resolver)",
+  "function getResource(uint256 anyId) view returns (uint256)",
+  "function roles(uint256 resource, address account) view returns (uint256)",
+  "function revokeRoles(uint256 anyId, uint256 roleBitmap, address account) returns (bool)",
+  "function revokeRootRoles(uint256 roleBitmap, address account) returns (bool)",
 ]);
+
+/** RES-5: what the owner gives up, in the order it's sent. */
+type LockStep = { key: string; what: string; registry: "eth" | "sub"; id?: string; bitmap: bigint };
+const LOCK_STEPS: LockStep[] = [
+  { key: "vault", what: "every role on vault." + PARENT_LABEL + ".eth (resolver, subregistry, unregister, …)", registry: "sub", id: "vault", bitmap: ALL_ROLES },
+  { key: "wallet", what: "every role on wallet." + PARENT_LABEL + ".eth", registry: "sub", id: "wallet", bitmap: ALL_ROLES },
+  { key: "root", what: "every registry-wide role on " + PARENT_LABEL + ".eth's subregistry, including upgrade and registering new subnames", registry: "sub", bitmap: ALL_ROLES },
+  { key: "parent", what: "resolver and subregistry roles on " + PARENT_LABEL + ".eth (transfer and renewal unchanged)", registry: "eth", id: PARENT_LABEL, bitmap: PARENT_LOCK },
+];
 
 type Branch = { label: string; want?: Address; what: string };
 const BRANCHES: Branch[] = [
   { label: "wallet", want: WALLET_RESOLVER, what: "PayeeWalletResolver (passkey wallets)" },
-  { label: "vault", want: undefined, what: "PayeeResolver (vaults), not built yet" },
+  { label: "vault", want: VAULT_RESOLVER, what: "PayeeVaultResolver (domain vaults): set NEXT_PUBLIC_VAULT_RESOLVER" },
 ];
 
 declare global {
@@ -36,6 +57,8 @@ declare global {
 
 export function EnsSetup() {
   const [sub, setSub] = useState<Address | null>(null);
+  const [held, setHeld] = useState<{ account: Address; steps: Record<string, bigint> } | null>(null);
+  const [understood, setUnderstood] = useState(false);
   const [current, setCurrent] = useState<Record<string, Address>>({});
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
@@ -65,6 +88,63 @@ export function EnsSetup() {
       </Panel>
     );
   }
+
+  const connect = async () => {
+    if (!window.ethereum) throw new Error("No browser wallet found. Open this page in a browser with MetaMask.");
+    const wallet = createWalletClient({ chain, transport: custom(window.ethereum) });
+    const [account] = await wallet.requestAddresses();
+    if ((await wallet.getChainId()) !== chain.id) await wallet.switchChain({ id: chain.id });
+    return { wallet, account };
+  };
+
+  const rolesHeld = async (account: Address) => {
+    if (!sub) return {};
+    const entries = await Promise.all(
+      LOCK_STEPS.map(async (st) => {
+        const address = st.registry === "eth" ? ETH_REGISTRY : sub;
+        const resource = st.id
+          ? await publicClient.readContract({ address, abi: registryAbi, functionName: "getResource", args: [BigInt(keccak256(toHex(st.id)))] })
+          : 0n;
+        const r = await publicClient.readContract({ address, abi: registryAbi, functionName: "roles", args: [resource, account] });
+        return [st.key, r & st.bitmap] as const;
+      }),
+    );
+    return Object.fromEntries(entries);
+  };
+
+  const checkRoles = async () => {
+    try {
+      setStatus({ kind: "busy", text: "Connect the wallet that owns " + PARENT_LABEL + ".eth…" });
+      const { account } = await connect();
+      setHeld({ account, steps: await rolesHeld(account) });
+      setStatus({ kind: "idle" });
+    } catch (e) {
+      setStatus({ kind: "error", text: errorText(e) });
+    }
+  };
+
+  const lock = async () => {
+    if (!sub || !held) return;
+    try {
+      const { wallet, account } = await connect();
+      if (account.toLowerCase() !== held.account.toLowerCase()) throw new Error("Switch back to " + held.account + ".");
+      for (const st of LOCK_STEPS) {
+        const current = (await rolesHeld(account))[st.key] ?? 0n;
+        if (current === 0n) continue;
+        setStatus({ kind: "busy", text: `Confirm in your wallet: give up ${st.what}` });
+        const address = st.registry === "eth" ? ETH_REGISTRY : sub;
+        const hash = st.id
+          ? await wallet.writeContract({ account, address, abi: registryAbi, functionName: "revokeRoles", args: [BigInt(keccak256(toHex(st.id))), current, account] })
+          : await wallet.writeContract({ account, address, abi: registryAbi, functionName: "revokeRootRoles", args: [current, account] });
+        setStatus({ kind: "busy", text: "Waiting for confirmation…" });
+        await publicClient.waitForTransactionReceipt({ hash });
+      }
+      setHeld({ account, steps: await rolesHeld(account) });
+      setStatus({ kind: "ok", text: `${PARENT_LABEL}.eth is locked. No one can repoint vault. or wallet. again.` });
+    } catch (e) {
+      setStatus({ kind: "error", text: errorText(e) });
+    }
+  };
 
   const point = async (b: Branch) => {
     if (!sub || !b.want) return;
@@ -106,7 +186,7 @@ export function EnsSetup() {
                     <td><b>{b.label}.{PARENT_LABEL}.eth</b></td>
                     <td>{now ? <AddressLink address={now} /> : "…"}</td>
                     <td>{b.want ? <AddressLink address={b.want} /> : <span className="app-fine">{b.what}</span>}</td>
-                    <td>{ok ? <span className="app-pill is-ok">SET</span> : <span className="app-pill is-warn">{b.want ? "NOT SET" : "LATER"}</span>}</td>
+                    <td>{ok ? <span className="app-pill is-ok">SET</span> : <span className="app-pill is-warn">{b.want ? "NOT SET" : "NOT DEPLOYED"}</span>}</td>
                     <td>
                       {!ok && b.want && (
                         <button type="button" className="button app-secondary" onClick={() => point(b)} disabled={status.kind === "busy"}>
@@ -121,7 +201,75 @@ export function EnsSetup() {
           </table>
         </div>
       )}
+      {sub && sub !== zeroAddress && (
+        <Lock
+          branchesSet={BRANCHES.every((b) => b.want && current[b.label]?.toLowerCase() === b.want.toLowerCase())}
+          held={held}
+          understood={understood}
+          busy={status.kind === "busy"}
+          onUnderstood={setUnderstood}
+          onCheck={checkRoles}
+          onLock={lock}
+        />
+      )}
       <StatusLine status={status} />
     </Panel>
+  );
+}
+
+function Lock({
+  branchesSet,
+  held,
+  understood,
+  busy,
+  onUnderstood,
+  onCheck,
+  onLock,
+}: {
+  branchesSet: boolean;
+  held: { account: Address; steps: Record<string, bigint> } | null;
+  understood: boolean;
+  busy: boolean;
+  onUnderstood: (v: boolean) => void;
+  onCheck: () => void;
+  onLock: () => void;
+}) {
+  const remaining = held ? LOCK_STEPS.filter((st) => (held.steps[st.key] ?? 0n) !== 0n) : [];
+  return (
+    <div className="app-lock">
+      <h3>Lock the names (RES-5)</h3>
+      <p className="app-fine">
+        Until this is done, the {PARENT_LABEL}.eth owner can repoint vault. or wallet., or upgrade the subregistry. Locking gives those powers
+        up for good: it can&rsquo;t be undone, and new subnames of {PARENT_LABEL}.eth can no longer be created. Do it after both resolvers are set
+        and tested.
+      </p>
+      {held && (
+        <ul className="app-lock-list">
+          {LOCK_STEPS.map((st) => {
+            const left = (held.steps[st.key] ?? 0n) !== 0n;
+            return (
+              <li key={st.key}>
+                <span className={`app-pill ${left ? "is-warn" : "is-ok"}`}>{left ? "HELD" : "GIVEN UP"}</span> {st.what}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {!held ? (
+        <button type="button" className="button app-secondary" onClick={onCheck} disabled={busy}>Check owner roles</button>
+      ) : remaining.length === 0 ? (
+        <p className="app-fine">Nothing left to give up for {short(held.account)}.</p>
+      ) : (
+        <>
+          <label className="app-check">
+            <input type="checkbox" checked={understood} onChange={(e) => onUnderstood(e.target.checked)} disabled={!branchesSet} />
+            <span>{branchesSet ? "I understand this is permanent." : "Set both resolvers first."}</span>
+          </label>
+          <button type="button" className="button app-danger" onClick={onLock} disabled={busy || !branchesSet || !understood}>
+            Lock with owner wallet ({remaining.length} {remaining.length === 1 ? "transaction" : "transactions"})
+          </button>
+        </>
+      )}
+    </div>
   );
 }
