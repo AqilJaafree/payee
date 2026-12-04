@@ -5,6 +5,7 @@ import { ExactEvmScheme } from "@x402/evm/exact/client";
 import { wrapFetchWithPayment } from "@x402/fetch";
 import { payeeGuard, type CheckResult, type Policy } from "../../packages/fetch/src/index.ts";
 import { devFetch } from "./devfetch.ts";
+import { verdictRecorder } from "./verdicts.ts";
 import { NETWORK, USDC, accountFor, chain, payeeConfig } from "./env.ts";
 
 export const publicClient = createPublicClient({ chain, transport: http() });
@@ -28,14 +29,24 @@ export function plainFetch(role: string) {
   return { account, fetch: wrapFetchWithPayment(devFetch(), client) as typeof fetch };
 }
 
-/** The same buyer with the Payee check underneath x402 (what `payeeFetch` does). */
+/** The same buyer with the Payee check underneath x402 (what `payeeFetch` does). Verdicts and evidence are
+ * saved under services/verdicts (see verdicts.ts). */
 export function guardedFetch(
   role: string,
   policy: Policy = {},
   onVerdict?: (r: CheckResult, url: string) => void,
 ) {
   const { account, client } = clientFor(role);
-  const guard = payeeGuard(devFetch(), { config: payeeConfig, policy, onVerdict });
+  const record = verdictRecorder(role.toLowerCase());
+  const guard = payeeGuard(devFetch(), {
+    config: payeeConfig,
+    policy,
+    evidence: record.evidence,
+    onVerdict: async (r, url) => {
+      await record.onVerdict(r, url);
+      onVerdict?.(r, url);
+    },
+  });
   return { account, fetch: wrapFetchWithPayment(guard, client) as typeof fetch };
 }
 
