@@ -13,7 +13,8 @@
     "attacker": "node --conditions=source demo/attacker.ts",
     "buyer": "node --conditions=source demo/buyer.ts",
     "agent": "node --conditions=source demo/agent.ts",
-    "rehearse": "node --conditions=source demo/rehearse.ts"
+    "rehearse": "node --conditions=source demo/rehearse.ts",
+    "events": "node --conditions=source demo/events.ts"
   },
   "dependencies": {
     "@ensdomains/dnsprovejs": "1.0.1",
