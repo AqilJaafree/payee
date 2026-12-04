@@ -173,6 +173,32 @@ contract PayeeFactoryTest is Test {
         assertEq(factory.ownerOf(hostHash), alice);
     }
 
+    function test_abandonedClaimLapses() public {
+        vm.prank(mallory);
+        uint64 end = factory.claim(HOST, _proof(mallory, 1 hours), address(0));
+
+        // After the window, still pending until it lapses at end + WINDOW.
+        vm.warp(end + WINDOW - 1);
+        assertEq(uint8(_status()), uint8(PayeeFactory.Status.ClaimPending));
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(PayeeFactory.ChallengeOpen.selector, end));
+        factory.claim(HOST, _proof(alice, 1 hours), guardian);
+
+        // Lapsed: it can't be finalised, it doesn't show, and a new claim replaces it.
+        vm.warp(end + WINDOW);
+        assertEq(uint8(_status()), uint8(PayeeFactory.Status.Unclaimed));
+        vm.expectRevert(abi.encodeWithSelector(PayeeFactory.ClaimExpired.selector, end + WINDOW));
+        factory.finalizeClaim(HOST, _proof(mallory, 1 hours));
+
+        vm.expectEmit(true, true, false, true, address(factory));
+        emit PayeeFactory.ClaimLapsed(hostHash, mallory, end);
+        vm.prank(alice);
+        factory.claim(HOST, _proof(alice, 1 hours), guardian);
+        (PayeeFactory.Status st, address challenger,) = factory.status(hostHash);
+        assertEq(uint8(st), uint8(PayeeFactory.Status.ClaimPending));
+        assertEq(challenger, alice);
+    }
+
     function test_finalizeMustNameChallenger() public {
         vm.prank(alice);
         factory.claim(HOST, _proof(alice, 1 hours), address(0));

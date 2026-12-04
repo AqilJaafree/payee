@@ -10,7 +10,8 @@ import {DnssecProof, IDNSSEC} from "./dnssec/DnssecProof.sol";
 /// clone of the vault)` (FAC-1). Anyone can deploy it (FAC-2). Who may withdraw is decided by DNSSEC: a
 /// claimant proves `_payee.<host> TXT "payee=<their address>"` through ENS's oracle (FAC-4), then waits out a
 /// challenge window in which anyone can defend the current owner with a fresher proof (FAC-6, FAC-7). After
-/// the window the claimant finalises with a proof signed after `end − V` (FAC-8).
+/// the window the claimant finalises with a proof signed after `end − V` (FAC-8). A claim nobody finalises
+/// within another `WINDOW` after `end` lapses, so an abandoned claim can't block the host forever.
 ///
 /// Freshness (FAC-5) is the inception of the top-level domain's signature on the host's DS record. A domain
 /// holder controls their own zone's signatures, but not the TLD's: whoever holds the domain *now* is the only
@@ -62,10 +63,12 @@ contract PayeeFactory {
     error NoChallenge();
     error WindowClosed();
     error WindowOpen(uint64 end);
+    error ClaimExpired(uint64 lapsedAt);
     error NotFresher(uint64 freshness, uint64 required);
     error ProofTooOld(uint32 dsInception, uint256 required);
 
     event VaultDeployed(bytes32 indexed hostHash, address vault);
+    event ClaimLapsed(bytes32 indexed hostHash, address indexed challenger, uint64 end);
     event ClaimOpened(
         bytes32 indexed hostHash,
         string host,
@@ -125,7 +128,10 @@ contract PayeeFactory {
         bytes32 h = _hostHash(host);
         Host storage s = _hosts[h];
         Challenge storage c = _challenges[h];
-        if (c.challenger != address(0)) revert ChallengeOpen(c.end);
+        if (c.challenger != address(0)) {
+            if (block.timestamp < _lapsesAt(c.end)) revert ChallengeOpen(c.end);
+            emit ClaimLapsed(h, c.challenger, c.end); // replaced below
+        }
         if (s.owner == msg.sender) revert AlreadyOwner();
 
         (address named, uint64 f) = _prove(host, proof);
@@ -167,6 +173,7 @@ contract PayeeFactory {
         Challenge memory c = _challenges[h];
         if (c.challenger == address(0)) revert NoChallenge();
         if (block.timestamp < c.end) revert WindowOpen(c.end);
+        if (block.timestamp >= _lapsesAt(c.end)) revert ClaimExpired(_lapsesAt(c.end));
 
         (address named, DnssecProof.Freshness memory fr) = _proveRaw(host, proof);
         if (named != c.challenger) revert NotNamedInProof(named);
@@ -206,11 +213,14 @@ contract PayeeFactory {
         return _hosts[hostHash].freshness;
     }
 
-    /// @notice FAC-10. `challenger` and `end` are zero unless a claim is open.
+    /// @notice FAC-10. `challenger` and `end` are zero unless a claim is open. A claim stays pending after
+    /// `end` until it is finalised or lapses at `end + WINDOW`; a lapsed claim no longer shows.
     function status(bytes32 hostHash) external view returns (Status s, address challenger, uint64 end) {
         Challenge memory c = _challenges[hostHash];
         bool owned = _hosts[hostHash].owner != address(0);
-        if (c.challenger == address(0)) return (owned ? Status.Claimed : Status.Unclaimed, address(0), 0);
+        if (c.challenger == address(0) || block.timestamp >= _lapsesAt(c.end)) {
+            return (owned ? Status.Claimed : Status.Unclaimed, address(0), 0);
+        }
         return (owned ? Status.ChangePending : Status.ClaimPending, c.challenger, c.end);
     }
 
@@ -248,6 +258,10 @@ contract PayeeFactory {
     }
 
     // ------------------------------------------------------------------ internals
+
+    function _lapsesAt(uint64 end) internal view returns (uint64) {
+        return uint64(end + WINDOW);
+    }
 
     function _hostHash(string calldata host) internal pure returns (bytes32) {
         if (!isValidHost(host)) revert InvalidHost();
