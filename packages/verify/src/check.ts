@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { getAddress, isAddress, type Address } from "viem";
 import { hostHash, payeeAddress } from "./address.ts";
 import { viemReader, type ChainReader, type HostStatus } from "./chain.ts";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import type { Address, Hex } from "viem";
 
 /** One EVM chain, keyed by CAIP-2 id (`eip155:11155111`). */

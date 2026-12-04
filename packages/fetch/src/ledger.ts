@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /** What this buyer has paid, for `maxPerPeriod` caps. In memory; one per guard unless you pass your own. */
 export interface SpendLedger {
   record(network: string, asset: string, amount: bigint, atSeconds?: number): void | Promise<void>;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { createPublicClient, http, parseAbi, type Address, type Hex, type PublicClient } from "viem";
 import type { PayeeConfig } from "./config.ts";
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { encodeFunctionData, keccak256, toHex, type Address, type Hex } from "viem";
 import { accountAbi, factoryAbi } from "./abi";
 import { accountFactory, publicClient } from "./chain";

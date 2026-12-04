@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 export { payeeAddress, hostHash, type VaultConstants } from "./address.ts";
 export { normalizeHost, isValidHost, hostOf } from "./host.ts";
 export { SHARED_SUFFIXES, sharedSuffixOf } from "./shared-hosts.ts";

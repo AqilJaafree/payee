@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 "use client";
 
 import { useEffect, useReducer, useRef, type ReactNode } from "react";

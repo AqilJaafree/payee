@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import express from "express";
 import { createWalletClient, http, publicActions } from "viem";
 import { x402Facilitator } from "@x402/core/facilitator";

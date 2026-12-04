@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { encodeAbiParameters, keccak256, toBytes, type Address, type Hex } from "viem";
 
 export type Reason =

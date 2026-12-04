@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { existsSync, readFileSync } from "node:fs";
 import { defineChain, formatUnits, getAddress, type Address, type Hex } from "viem";
 import { sepolia } from "viem/chains";

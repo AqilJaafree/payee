@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { getAddress, getContractAddress, keccak256, toBytes, type Address, type Hex } from "viem";
 import { normalizeHost } from "./host.ts";
 

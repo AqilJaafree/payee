@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { readFileSync } from "node:fs";
 import type { Address } from "viem";
 import { payeeAddress, type ChainReader, type HostStatus, type PayeeConfig, type PaymentRequired } from "../src/index.ts";

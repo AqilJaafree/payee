@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { createPublicClient, erc20Abi, http, type Address } from "viem";
 import { x402Client } from "@x402/core/client";
 import { ExactEvmScheme } from "@x402/evm/exact/client";

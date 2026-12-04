@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { asPaymentRequired, check, type CheckResult, type PaymentRequired } from "@payee/verify";
 import type { PayeeGuardOptions } from "./guard.ts";
 import { PayeeRefusal } from "./refusal.ts";

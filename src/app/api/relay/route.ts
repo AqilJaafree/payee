@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { createWalletClient, http, isAddress, isHex, BaseError, ContractFunctionRevertedError, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { accountAbi, factoryAbi } from "@/lib/wallet/abi";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * DEMO-2. The attacker: the same seller code, but asking to be paid to the attacker's own address.
  * Run it for a host it doesn't control (as if it had hijacked that host's server or DNS), or as the

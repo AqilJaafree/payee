@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Payee naming rules.
  *

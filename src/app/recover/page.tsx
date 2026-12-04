@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AppHeader } from "@/components/app/app-header";

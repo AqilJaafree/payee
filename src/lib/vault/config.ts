@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import type { Address, Hex } from "viem";
 import { payeeAddress, normalizeHost, hostHash, type PayeeConfig } from "@payee/verify";
 import { chain, rpcUrl } from "@/lib/wallet/chain";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { bytesToHex, type Hex } from "viem";
 
 export type ProofStep = { type: string; name: string; signer: string; algorithm: number; inception: number; expiration: number };

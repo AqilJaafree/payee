@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { bytesToHex, encodeAbiParameters, hexToBytes, type Hex } from "viem";
 
 /**

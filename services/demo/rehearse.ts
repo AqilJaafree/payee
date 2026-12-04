@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";

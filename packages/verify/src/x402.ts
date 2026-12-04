@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /** The parts of x402 (v1 and v2) the check reads. Kept local so the library depends on viem only. */
 
 export type PaymentRequirements = {

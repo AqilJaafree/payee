@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { parseAbi } from "viem";
 
 export const factoryAbi = parseAbi([

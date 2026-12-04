@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Shared hosting platforms (PRD 6.2 step 1, `SHARED_HOST`). Every tenant lives under the platform's
  * domain, and the platform controls that domain's DNS, so it could claim every tenant's vault. Mostly

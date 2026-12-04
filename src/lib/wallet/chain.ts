@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { createPublicClient, http, type Address } from "viem";
 import { foundry, sepolia } from "viem/chains";
 

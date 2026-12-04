@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { keccak256, toBytes } from "viem";
 
 /**

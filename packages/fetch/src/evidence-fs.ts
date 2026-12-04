@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { evidencePath, type EvidenceStore } from "@payee/verify";
 
 /** Node: writes evidence under `dir` (e.g. `./payee`), so `evidence/…` paths in verdicts resolve there. */

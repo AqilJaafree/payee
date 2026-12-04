@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { PayeeRefusal, REASON_TEXT } from "../../packages/fetch/src/index.ts";
 import { guardedFetch, plainFetch, settlementOf, usdcBalance } from "./buyer-kit.ts";
 import { arg, usdc } from "./env.ts";

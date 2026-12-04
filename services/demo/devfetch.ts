@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Local rehearsal only: lets `https://api.weather.xyz/...` reach a seller on 127.0.0.1 without touching
  * DNS or /etc/hosts. `DEMO_HOSTS="api.weather.xyz=4101,cheap-weather.xyz=4102"` maps each host to a local

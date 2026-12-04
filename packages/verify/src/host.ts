@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Host normalisation (PRD 6.4). Lowercase, IDNA to punycode, strip scheme, port, path, query, userinfo
  * and the trailing dot; reject IP addresses, wildcards and anything that isn't a multi-label DNS name.

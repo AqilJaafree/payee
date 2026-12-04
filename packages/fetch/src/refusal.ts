@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { REASON_TEXT, type Reason, type Verdict } from "@payee/verify";
 
 /** PF-2. Thrown instead of paying. Nothing was signed. */

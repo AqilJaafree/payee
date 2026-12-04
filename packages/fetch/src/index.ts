@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { wrapFetchWithPayment } from "@x402/fetch";
 import { payeeGuard, type PayeeGuardOptions } from "./guard.ts";
 

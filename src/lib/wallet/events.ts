@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { parseAbiItem, type Address, type Hex } from "viem";
 import { accountFactory, fromBlock, publicClient } from "./chain";
 
