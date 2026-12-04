@@ -1,6 +1,7 @@
 import { CheckPlayground } from "@/components/check-playground";
 import { EnsOnboard } from "@/components/ens-onboard";
 import { HeroField } from "@/components/hero-field";
+import { SiteFooter } from "@/components/site-footer";
 import { PixelTakeover } from "@/components/pixel-takeover";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TruthSection } from "@/components/truth-section";
@@ -110,7 +111,7 @@ export default function Home() {
         <TruthSection />
       </main>
 
-      <footer className="site-footer"><div className="wrap footer-main"><a className="wordmark" href="#top"><PixelMark /> PAYEE<span className="wordmark-dot">.</span></a><p>Others check whether <code>payTo</code> was swapped.<br /><strong>With Payee, there’s no published address to replace.</strong></p><a className="footer-top" href="#top">BACK TO TOP ↑</a></div><div className="wrap footer-meta"><span>PAYEE PROTOCOL · OPEN SOURCE · MIT</span><span>ETHGLOBAL AGENTIC MARKETS / 2026</span><span>BUILT FOR THE AGENT ECONOMY <b>✳</b></span></div></footer>
+      <SiteFooter />
     </>
   );
 }
