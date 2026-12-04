@@ -52,6 +52,7 @@ await claimInAdvance(HOSTS.main.host);
 
 // The claim moved the fork's clock past the window. A signed payment is valid until wall-clock time +
 // maxTimeoutSeconds, so stretch that by the skew or every payment would look expired to the chain.
+await test.mine({ blocks: 1 }); // a fresh block carries the node's current clock offset
 const skew = Math.max(0, Number((await test.getBlock()).timestamp) - Math.floor(Date.now() / 1000));
 const MAX_TIMEOUT = String(120 + skew);
 
