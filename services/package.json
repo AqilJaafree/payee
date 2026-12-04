@@ -6,9 +6,11 @@
   "license": "MIT",
   "scripts": {
     "keys": "tsx scripts/gen-keys.ts",
+    "proof": "tsx scripts/record-proof.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@ensdomains/dnsprovejs": "1.0.1",
     "@x402/core": "2.33.0",
     "@x402/evm": "2.33.0",
     "@x402/express": "2.33.0",
