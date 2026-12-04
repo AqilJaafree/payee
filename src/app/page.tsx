@@ -1,3 +1,4 @@
+import { EnsOnboard } from "@/components/ens-onboard";
 import { HeroField } from "@/components/hero-field";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -41,6 +42,7 @@ export default function Home() {
               <div className="eyebrow"><span className="status-light" /> PAYMENT INTEGRITY FOR AGENTS</div>
               <h1 id="hero-title">Every domain<br />already has<br /><span>an address<span className="cyan">.</span></span></h1>
               <p className="hero-lede">Payee makes the domain the payee. Sellers get paid at an address computed from their domain, with nothing to publish. Agents compute that same address before they sign, and refuse a payment that doesn’t match.</p>
+              <EnsOnboard />
               <div className="hero-actions">
                 <a className="text-link" href="#how">See how it works <span aria-hidden="true">↓</span></a>
                 <a className="text-link" href="#principles">Read the principles <span aria-hidden="true">↗</span></a>
