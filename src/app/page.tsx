@@ -3,15 +3,7 @@ import { EnsOnboard } from "@/components/ens-onboard";
 import { HeroField } from "@/components/hero-field";
 import { PixelTakeover } from "@/components/pixel-takeover";
 import { ThemeToggle } from "@/components/theme-toggle";
-
-const trace = [
-  { time: "00:01", label: "ROUTE SELECTED", detail: "weather.api / $0.04", state: "quiet" },
-  { time: "00:02", label: "HOST CHANGED", detail: "weather.api → edge-relay.xyz", state: "bad" },
-  { time: "00:02", label: "PAYMENT REFUSED", detail: "REDIRECT_HOST_CHANGED", state: "bad" },
-  { time: "00:03", label: "NEXT SELLER", detail: "forecast.tools / $0.06", state: "quiet" },
-  { time: "00:03", label: "PAYEE MATCH", detail: "vault = derived address", state: "good" },
-  { time: "00:04", label: "SIGNED", detail: "0x91…e042 / $0.06", state: "good" },
-];
+import { TraceTerminal } from "@/components/trace-terminal";
 
 
 function PixelMark() {
@@ -101,9 +93,14 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="trace-section wrap">
-          <div className="trace-intro"><div className="section-kicker"><span>03 / AGENT TRACE</span><span>ILLUSTRATIVE FLOW</span></div><h2>Refuse.<br />Route around.<br /><span>Keep moving.</span></h2><p>A buyer with a budget tries sellers in order. The payment check is a rule—not a model opinion.</p><a className="text-link" href="#limits">Understand the limits <span>↓</span></a></div>
-          <div className="terminal"><div className="terminal-top"><span className="terminal-lights"><i /><i /><i /></span><span>BUYER_AGENT / TRACE.LOG</span><span>DEMO 08</span></div><div className="terminal-body"><div className="terminal-status"><span><i /> SESSION ACTIVE</span><span>BUDGET <b>$0.10</b> / SPENT <b>$0.06</b></span></div>{trace.map((row) => <div className={`trace-row ${row.state}`} key={row.time + row.label}><span className="trace-time">{row.time}</span><span className="trace-label">{row.label}</span><span className="trace-detail">{row.detail}</span><span className="trace-mark">{row.state === "bad" ? "×" : row.state === "good" ? "✓" : "·"}</span></div>)}<div className="terminal-foot"><span>VERDICT SOURCE</span><span>HASH + COMPARISON <b>●</b></span></div></div></div>
+        <section className="trace-section wrap" aria-labelledby="trace-title">
+          <div className="trace-intro">
+            <div className="section-kicker"><span>03 / AGENT TRACE</span><span>ILLUSTRATIVE FLOW</span></div>
+            <h2 id="trace-title">Refuse.<br />Route around.<br /><span>Keep moving.</span></h2>
+            <p>A buyer with a budget tries sellers in order. The payment check is a rule, not a model opinion.</p>
+            <a className="text-link" href="#limits">Understand the limits <span aria-hidden="true">↓</span></a>
+          </div>
+          <TraceTerminal />
         </section>
 
         <section className="vault-section" id="limits">
