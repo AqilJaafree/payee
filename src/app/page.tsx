@@ -4,6 +4,7 @@ import { HeroField } from "@/components/hero-field";
 import { PixelTakeover } from "@/components/pixel-takeover";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TraceTerminal } from "@/components/trace-terminal";
+import { VaultSection } from "@/components/vault-section";
 
 
 function PixelMark() {
@@ -103,9 +104,7 @@ export default function Home() {
           <TraceTerminal />
         </section>
 
-        <section className="vault-section" id="limits">
-          <div className="wrap vault-grid"><div><div className="section-kicker"><span>04 / MONEY CAN WAIT</span><span>COUNTERFACTUAL BY DESIGN</span></div><h2>Paid before<br />you arrived.</h2></div><div className="vault-copy"><p>Every domain has a derived address from day one. Payments can reach its vault before the owner ever joins Payee.</p><div className="vault-flow"><span>PAYMENT ARRIVES</span><b>→</b><span>OWNER PROVES CONTROL</span><b>→</b><span>CLAIM & WITHDRAW</span></div><p className="fine-print">Claims use a DNSSEC proof. A claimed vault adds a public challenge window before ownership can change. The demo window is shortened; the intended design is at least 14 days.</p></div></div>
-        </section>
+        <VaultSection />
 
         <section className="truth-section wrap">
           <div className="section-kicker"><span>05 / BUILT ON CLEAR RULES</span><span>LIMITS ARE PART OF THE DESIGN</span></div>

@@ -324,8 +324,28 @@ h1 > span { color: var(--cyan); }
 .terminal-foot { height: 50px; display: flex; justify-content: space-between; align-items: center; color: #8195a5; font-size: 11px; letter-spacing: 0.06em; }
 .terminal-foot b { color: #30d9a0; font-size: 9px; margin-left: 6px; }
 
+/* ---------- Vault ---------- */
+.vault-section { position: relative; isolation: isolate; overflow: hidden; background: var(--brand-cyan); color: #06131e; padding: 92px 0 230px; cursor: crosshair; }
+.vault-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; image-rendering: pixelated; }
+.vault-section .section-kicker { border-color: rgba(3, 30, 46, 0.27); color: #154a61; }
+.vault-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10%; align-items: center; cursor: auto; }
+.vault-grid h2 { margin-top: 52px; }
+.vault-copy > p { color: #0f3a4f; }
+.vault-copy > p:first-child { font-size: 18px; max-width: 480px; }
+.vault-flow { list-style: none; padding: 16px 0; margin: 28px 0 22px; border-top: 1px solid rgba(3, 30, 46, 0.26); border-bottom: 1px solid rgba(3, 30, 46, 0.26); display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 600 12px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
+.vault-flow li { display: inline-flex; align-items: center; gap: 10px; }
+.vault-flow .flow-arrow { font-size: 18px; color: #075f82; }
+.flow-step { padding: 7px 9px; border: 1px solid transparent; color: #0f3a4f; transition: background 0.3s, color 0.3s, border-color 0.3s; }
+.vault-flow li.is-active .flow-step { background: #06131e; color: #ffffff; border-color: #06131e; box-shadow: 3px 3px 0 rgba(6, 19, 30, 0.25); }
+.vault-try { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 18px; }
+.vault-pay { min-height: 42px; padding: 0 16px; border: 2px solid #06131e; background: #06131e; color: #ffffff; font: 700 12px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; box-shadow: 4px 4px 0 rgba(6, 19, 30, 0.28); transition: transform 0.08s, box-shadow 0.08s; }
+.vault-pay:hover { background: #0f2a3c; }
+.vault-pay:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 rgba(6, 19, 30, 0.28); }
+.vault-pay:focus-visible { outline: 2px solid #ffffff; outline-offset: 3px; }
+.vault-try-note { font: 11px var(--mono); letter-spacing: 0.06em; color: #154a61; text-transform: uppercase; user-select: none; }
+.vault-copy .fine-print { font-size: 14px; line-height: 1.65; color: #133f54; max-width: 500px; margin: 0; }
+
 /* ---------- Legacy sections (pending redesign) ---------- */
-.vault-section{background:var(--cyan);color:#06131e;padding:89px 0 93px}.vault-section .section-kicker{border-color:rgba(3,30,46,.27);color:#20536a}.vault-grid{display:grid;grid-template-columns:1fr 1fr;gap:12%;align-items:center}.vault-grid h2{font-size:clamp(48px,6vw,75px);margin-top:52px}.vault-copy>p{color:#123c51}.vault-copy>p:first-child{font-size:16px;max-width:470px}.vault-flow{padding:19px 0;border-top:1px solid rgba(3,30,46,.26);border-bottom:1px solid rgba(3,30,46,.26);margin:27px 0 22px;display:flex;align-items:center;justify-content:space-between;gap:8px;font:8px var(--mono);letter-spacing:.04em}.vault-flow b{font:16px var(--mono);color:#0878a3}.vault-copy .fine-print{font-size:10px;line-height:1.7;color:#19465b;max-width:490px;margin:0}
 .truth-section{padding-top:99px;padding-bottom:104px}.truth-grid{display:grid;grid-template-columns:.75fr 1.25fr;gap:10%;padding-top:56px}.truth-grid h2{font-size:clamp(43px,5vw,64px)}.truth-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:19px}.truth-cards article{padding-top:15px;border-top:1px solid var(--line)}.card-mark{font:16px var(--mono);color:var(--cyan)}.truth-cards h3{font-size:14px;font-weight:600;margin:20px 0 9px}.truth-cards p{font-size:11px;line-height:1.8;color:#8ca1b0;margin:0}
 .site-footer{background:#050d15;border-top:1px solid var(--line)}.footer-main{min-height:170px;display:flex;align-items:center;justify-content:space-between;gap:30px}.footer-main p{font-size:14px;line-height:1.8;color:#879baa}.footer-main p strong{color:#f1f5f7;font-weight:500}.footer-top{font-size:8px;color:#90a3b1}.footer-top:hover{color:var(--cyan)}.footer-meta{min-height:48px;border-top:1px solid rgba(160,194,214,.12);display:flex;align-items:center;justify-content:space-between;color:#667c8d;font-size:8px}.footer-meta b{color:var(--cyan);font-size:12px;margin-left:5px}
 
@@ -344,6 +364,7 @@ h1 > span { color: var(--cyan); }
   .trace-intro .section-kicker { margin-bottom: 36px; }
   .trace-intro h2 br { display: none; }
   .trace-intro > p { max-width: 520px; }
+  .vault-grid { grid-template-columns: 1fr; gap: 36px; }
 }
 
 @media (max-width: 640px) {
@@ -390,6 +411,13 @@ h1 > span { color: var(--cyan); }
   .trace-detail { grid-column: 2; grid-row: 2; }
   .trace-mark { grid-column: 3; grid-row: 1; }
   .terminal-foot { font-size: 10px; }
+  .vault-section { padding: 68px 0 72px; }
+  .vault-grid h2 { margin-top: 36px; }
+  .vault-copy > p:first-child { font-size: 16px; }
+  .vault-flow { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .vault-flow li { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .vault-flow .flow-arrow { transform: rotate(90deg); }
+  .vault-section { padding-bottom: 190px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
