@@ -3,3 +3,9 @@ node_modules/
 out/
 *.tsbuildinfo
 .DS_Store
+
+# Secrets: keys live only in env files on the machine that uses them (PRD 11.3)
+.env
+.env.*
+!.env.example
+services/.env.keys
