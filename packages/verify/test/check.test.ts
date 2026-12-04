@@ -130,8 +130,11 @@ describe("reason codes (6.5), one test each", () => {
     const r = await check(base({ reader: reader("error") }));
     assert.equal(r.reason, "CHAIN_UNREACHABLE");
     assert.equal(r.result, "fail");
+    // Acceptance 5: with the RPC blocked, a wrong payTo is still refused, as the offline answer.
     const mismatch = await check(base({ paymentRequired: pr({ payTo: ATTACKER }), reader: reader("error") }));
-    assert.equal(mismatch.reason, "CHAIN_UNREACHABLE");
+    assert.equal(mismatch.reason, "PAYTO_MISMATCH_UNVERIFIED");
+    assert.equal(mismatch.result, "fail");
+    assert.ok(mismatch.verdict.steps.some((s) => s.kind === "chain" && !s.holds));
   });
 
   test("OWNER_CHANGE_PENDING: warning only, payment still allowed", async () => {

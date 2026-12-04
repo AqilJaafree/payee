@@ -246,7 +246,9 @@ export async function check(input: CheckInput): Promise<CheckResult> {
     if (assetIssue) return finish("fail", "ASSET_NOT_ALLOWED");
     if (!onPayeeNetwork) return finish("fail", "NETWORK_NOT_SUPPORTED");
     if (level === "offline") return soft("PAYTO_MISMATCH_UNVERIFIED", await allowedByPolicy());
-    if (!(await readStatus())) return soft("CHAIN_UNREACHABLE", await allowedByPolicy());
+    // The address is already known not to be the vault; only the explanation needs the chain. Without it,
+    // this is the offline answer (acceptance 5), still a refusal in strict.
+    if (!(await readStatus())) return soft("PAYTO_MISMATCH_UNVERIFIED", await allowedByPolicy());
     if (status === "claimed" || status === "changePending") return finish("fail", "PAYTO_MISMATCH");
     return soft("NOT_ADOPTED", await allowedByPolicy());
   }
