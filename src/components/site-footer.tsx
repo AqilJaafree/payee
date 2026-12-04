@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { illustrativeAddress } from "./hero-field";
+import { normalizeHost, vaultsLive } from "@/lib/vault/config";
+import { chain } from "@/lib/wallet/chain";
 import { VAULT_PARENT, WALLET_PARENT } from "@/lib/ens-names";
 
 // 5×7 pixel font for the wordmark.
@@ -210,9 +213,10 @@ function VaultPreview() {
   const [scrolled, setScrolled] = useState(false);
   const checkScroll = (el: HTMLInputElement) => setScrolled(el.scrollLeft > 2);
   const host = cleanHost(raw);
-  // DNS limits: 63 characters per label, 253 in total.
-  const valid = host.length <= 253 && /^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$/.test(host);
-  const shown = valid ? host : "api.yourdomain.com";
+  // Same rule as the contracts: DNS labels of 1–63 characters, 253 in total, punycode for other scripts.
+  const normal = normalizeHost(host);
+  const valid = !!normal;
+  const shown = normal ?? "api.yourdomain.com";
   const addr = illustrativeAddress(shown);
   const status = valid ? "derived" : raw.trim() ? "waiting" : "example";
   return (
@@ -255,7 +259,16 @@ function VaultPreview() {
           </dl>
         </div>
       </div>
-      <p className="footer-fine">Illustrative · computed in your browser · nothing is sent</p>
+      <p className="footer-fine">
+        {vaultsLive ? (
+          <>
+            {chain.name} · computed in your browser · nothing is sent
+            {valid && <> · <Link href={`/vault?host=${encodeURIComponent(shown)}`}>open vault →</Link></>}
+          </>
+        ) : (
+          "Illustrative · computed in your browser · nothing is sent"
+        )}
+      </p>
     </div>
   );
 }

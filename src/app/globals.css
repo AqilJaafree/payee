@@ -413,6 +413,7 @@ h1 > span { color: var(--cyan); }
 .footer-ens i { white-space: nowrap; }
 .footer-addr { color: #48d2ff !important; }
 .footer-fine { margin: 0; padding: 10px 18px; border-top: 1px solid rgba(160, 194, 214, 0.12); font: 11px var(--mono); letter-spacing: 0.02em; color: #5d7384; }
+.footer-fine a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .footer-wordmark { padding: 8px 0 28px; }
 .footer-wordmark canvas { display: block; width: 100%; cursor: crosshair; touch-action: pan-y; }
 .footer-meta { min-height: 56px; border-top: 1px solid rgba(160, 194, 214, 0.12); display: flex; align-items: center; justify-content: space-between; gap: 16px; color: #7d92a2; font: 11px var(--mono); letter-spacing: 0.08em; }

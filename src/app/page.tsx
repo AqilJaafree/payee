@@ -87,7 +87,7 @@ export default function Home() {
               <footer className="compare-result"><span className="cr-mark" aria-hidden="true">✓</span><span><b>Refuses before signing.</b> Nothing is published for an attacker to replace.</span></footer>
             </article>
           </div>
-          <p className="compare-note">Addresses are illustrative. The domain is what the agent calls; its ENS name <code>&lt;host&gt;.vault.payee.eth</code> resolves to the same derived vault.</p>
+          <p className="compare-note">Addresses here are examples. The domain is what the agent calls; its ENS name <code>&lt;host&gt;.vault.payee.eth</code> resolves to the same derived vault.</p>
         </section>
 
         <section className="how-section" id="how">

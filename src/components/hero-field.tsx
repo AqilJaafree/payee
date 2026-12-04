@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { vaultOf } from "@/lib/vault/config";
 
 const HOSTS = ["weather.api", "forecast.tools", "maps.dev", "inference.ai", "news.feed"];
 const CYCLE_MS = 3600;
@@ -10,8 +11,14 @@ const ALPHAS = [0, 0.1, 0.17, 0.26, 0.38, 0.55, 0.78, 1];
 const BUCKETS = ALPHAS.length;
 const FONT_FAMILY = "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace";
 
-/** Illustrative only: a stable 40-hex-digit string per host, standing in for the CREATE2 address. */
+/**
+ * The vault address of `host` as 40 lowercase hex digits: the real CREATE2 address when the vault
+ * contracts are configured (`NEXT_PUBLIC_VAULT_FACTORY`, `NEXT_PUBLIC_VAULT_INIT_CODE_HASH`), otherwise a
+ * stable illustrative stand-in.
+ */
 export function illustrativeAddress(host: string) {
+  const real = vaultOf(host);
+  if (real) return real.slice(2).toLowerCase();
   let out = "";
   let h = 0x811c9dc5;
   for (let round = 0; out.length < 40; round++) {
