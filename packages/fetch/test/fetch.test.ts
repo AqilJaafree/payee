@@ -262,3 +262,45 @@ describe("PF-7 transports", () => {
     await assert.rejects(guardMcpPayment({ ...options(), serverUrl: "https://mcp.weather.xyz/mcp", structuredContent: pr }), { reason: "NETWORK_NOT_SUPPORTED" });
   });
 });
+
+describe("Payee wallets (WAL-5, WAL-6)", () => {
+  /** A wallet's signer that counts what it is asked to sign. */
+  function countingClient() {
+    const account = privateKeyToAccount(generatePrivateKey());
+    const signed: string[] = [];
+    const signer = {
+      address: account.address,
+      signTypedData: async (args: Parameters<typeof account.signTypedData>[0]) => {
+        signed.push(String((args.message as { to?: string }).to));
+        return account.signTypedData(args);
+      },
+    };
+    const c = x402Client.fromConfig({
+      schemes: [{ network: "eip155:*", client: new ExactEvmScheme(signer as never) }],
+      spendControls: { allowedAssets: [{ network: SEPOLIA, asset: USDC }] },
+    });
+    return { client: c, signed };
+  }
+
+  test("WAL-6: the wallet signs only a payment whose payTo is the paid host's vault", async () => {
+    const honest = network({ [`${SELLER}/forecast`]: { pay: paymentRequired(`${SELLER}/forecast`, requirements(vault("api.weather.xyz"))) } });
+    const w = countingClient();
+    const res = await payeeFetch(honest.fetch, w.client, options())(`${SELLER}/forecast`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(w.signed, [vault("api.weather.xyz")]);
+
+    const hijacked = network({ [`${SELLER}/forecast`]: { pay: paymentRequired(`${SELLER}/forecast`, requirements(ATTACKER)) } });
+    await assert.rejects(payeeFetch(hijacked.fetch, w.client, options())(`${SELLER}/forecast`), PayeeRefusal);
+    assert.equal(w.signed.length, 1, "nothing more was signed");
+  });
+
+  test("WAL-5: a payTo that is someone's wallet is still PAYTO_MISMATCH", async () => {
+    const someonesWallet = privateKeyToAccount(generatePrivateKey()).address; // e.g. alice.wallet.payee.eth
+    const net = network({ [`${SELLER}/forecast`]: { pay: paymentRequired(`${SELLER}/forecast`, requirements(someonesWallet)) } });
+    const w = countingClient();
+    const err = await payeeFetch(net.fetch, w.client, options())(`${SELLER}/forecast`).catch((e) => e);
+    assert.ok(err instanceof PayeeRefusal);
+    assert.equal(err.reason, "PAYTO_MISMATCH");
+    assert.deepEqual(w.signed, []);
+  });
+});
