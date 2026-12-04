@@ -1,0 +1,79 @@
+# Payee contracts
+
+Foundry, Solady, Solidity 0.8.31, `evm_version = osaka` (P256VERIFY precompile at `0x100`, EIP-7951; live on Sepolia). All contracts are immutable: no proxy, no owner, no pause.
+
+## Passkey wallets: `<name>.wallet.payee.eth`
+
+| Contract | What it does |
+| --- | --- |
+| `PayeeAccountFactory` | Creates wallets and is the source of truth for wallet names. Address = `CREATE2(salt = keccak256(abi.encode(keccak256(label), x, y)))`, so it is computed from the **name and the passkey**: known before deployment, and only that passkey can control it. Labels are unique, first come, first served; WAL-2 format rules and the WAL-3 reserved list are enforced on-chain. |
+| `PayeeAccount` | The wallet (minimal clone). The passkey (WebAuthn, P-256) signs `executeDigest(calls, nonce, deadline)`; anyone can submit, so a relayer pays gas. ERC-1271 with a replay-safe hash. |
+
+**Guardian recovery.** The passkey sets a guardian (any address, including another Payee wallet). If the passkey is lost, the guardian calls `startRecovery(newX, newY, newCredentialId)`. After `recoveryDelay` anyone calls `finishRecovery()`. Until then the current passkey (or the guardian) can `cancelRecovery()`. A guardian can never spend; a stolen guardian key only starts a recovery the owner sees and can cancel. Like vault challenges, this only protects an owner who is watching: the dashboard shows a banner the moment a recovery starts.
+
+**Front-running a name.** Names are claimed when `createAccount` lands. Someone watching the mempool can take a name first with their own passkey; the address is then different (it includes the passkey), so no funds are at risk, only the name. The app deploys at signup so the window is one block.
+
+## Vaults for domains: `<host>.vault.payee.eth`
+
+| Contract | What it does |
+| --- | --- |
+| `PayeeFactory` | Every host has a vault address before anything is deployed: `CREATE2(factory, keccak256(host), clone of PayeeVault)`. `deploy(hostHash)` is idempotent and open to anyone. Records who owns each host, decided by DNSSEC. |
+| `PayeeVault` | Receives ETH and tokens before and after deployment. Only the current owner (read live from the factory) can `requestWithdraw`; it executes after `WITHDRAW_DELAY`; the owner or guardian can cancel until then. A change of owner voids every pending withdrawal of the old owner. |
+| `dnssec/DnssecProof` | Reads a proof verified by ENS's DNSSEC oracle: the `payee=0x…` string at `_payee.<host>` TXT, and the proof's freshness. |
+
+**Claiming.** Publish `_payee.<host> TXT "payee=<your address>"` on a DNSSEC-signed domain, record a proof (`cd ../services && npm run proof -- <host>`) and call `claim(host, proof, guardian)` from that address. This opens a window of `WINDOW` seconds. During it anyone can `defend(host, proof)` with a proof that still names the current owner and is fresher; that cancels the claim. After it, anyone calls `finalizeClaim(host, proof)` with a proof that names the claimant and was signed after `end − V`. One open claim per host.
+
+**Freshness.** The inception of the top-level domain's signature on the host's DS record, then the TXT signature's inception as a tie-break. The domain holder signs their own zone, so they can backdate or postdate TXT signatures; only the TLD can sign the DS record, so a fresher DS signature is evidence of who holds the domain now. `V` is that signature's validity (about 7 days for `.com`). Multi-label public suffixes (`co.uk`) aren't handled yet.
+
+**Chains.** The oracle is chosen by chain id (Sepolia `0xE634…39ec`; `31337` expects one at `ORACLE_LOCAL`), so the factory's init code, and its address from the deterministic deployer, is the same on every chain. Claims are per chain. Other chains revert at deployment until they're added.
+
+**Lapse.** A claim nobody finalises within another `WINDOW` after `end` lapses: it stops showing in `status`, can't be finalised, and the next `claim` replaces it (`ClaimLapsed`). Otherwise a claimant whose TXT record disappeared would block the host forever.
+
+**ENS: `<host>.vault.payee.eth`.** `PayeeVaultResolver` is an ENSIP-10 wildcard resolver for `vault.payee.eth`. It turns the labels in front of `vault.payee.eth` into the host and answers `addr` (coin 60 and this chain's ENSIP-11 coin type) with `factory.addressOf(host)`, for every host, claimed or not, deployed or not. Text: `payee.status`, `url`, `description`, and for claimed hosts any record the owner set with `PayeeVault.setText` (ENSIP-25 link, `avatar`, …; records are kept per owner, so a new owner starts with none). Hosts the factory doesn't accept (non-ASCII, uppercase, single label) resolve to nothing; use punycode. No storage, no owner, no CCIP-Read. Payee's check never reads ENS.
+
+**Not built (spec only).** The full window rule `max(14 days, V + 1 day)` and replacing a claim with a fresher one; guardian `extend` and `setGuardian` during a window; `handOver`.
+
+## Test
+
+```sh
+forge test                                   # local EVM (osaka)
+R=https://ethereum-sepolia-rpc.publicnode.com
+forge test --fork-url $R --fork-block-number $(( $(cast block-number --rpc-url $R) - 20 ))   # real Sepolia P256 + DNSSEC oracle
+```
+
+`PayeeFactory.t.sol` (25 tests) uses a mock oracle (checks signature validity windows, not signatures) with synthetic proofs shaped like real ones: first claim through the window, caller must be named, wrong name, one claim at a time, stale proofs, hijack defended by a fresher proof, defence closes with the window, change of owner voids old withdrawals, withdraw delay and guardian cancel, tokens sent before deployment, host rules, abandoned claims lapse. It also parses the recorded `cloudflare.com` proof from `../services/proofs`, and on a Sepolia fork verifies it through the real oracle.
+
+`PayeeVaultResolver.t.sol` (9 tests): any host resolves to its vault, subdomains distinct, coin types, punycode only, parent and foreign names, text records and owner records reset on change of owner.
+
+`Vectors.t.sol`: the shared vectors in `../packages/verify/test/vectors.json` still match the contracts (factory at its deterministic address, `addressOf`, `isValidHost`). After any change to `PayeeFactory` or `PayeeVault`, regenerate with `forge script script/Vectors.s.sol`.
+
+`PayeeAccount.t.sol` (20 tests): address known before deploy, address depends on name and key, pre-deploy funds usable, unique and reserved names, label rules, passkey execute, wrong key, replay, tampered calls, expiry, failed call rollback, ERC-1271, guardian set only by passkey, recovery after delay, owner cancels, only guardian starts, guardian as another passkey wallet, fuzz: only the passkey moves funds.
+
+## Deploy
+
+```sh
+set -a; . ../services/.env.keys; set +a
+# Demo: short recovery wait (say so on stage). Production: omit RECOVERY_DELAY (2 days).
+RECOVERY_DELAY=300 forge script script/DeployAccounts.s.sol \
+  --rpc-url https://ethereum-sepolia-rpc.publicnode.com --broadcast --private-key $DEPLOYER_PRIVATE_KEY
+```
+
+Deployed through the deterministic CREATE2 deployer, so the factory address depends only on the bytecode and the delay. Then set in the web app's `.env.local` (see `../.env.example`): `NEXT_PUBLIC_ACCOUNT_FACTORY`, `NEXT_PUBLIC_DEPLOY_BLOCK`, `RELAYER_PRIVATE_KEY` (the `RELAYER` key, funded with Sepolia ETH).
+
+Vaults (`PayeeFactory`, its vault implementation, and `PayeeVaultResolver`; then set `NEXT_PUBLIC_VAULT_RESOLVER` and point `vault.payee.eth` at it from `/admin`):
+
+```sh
+# Demo: WINDOW=900 (15 min), WITHDRAW_DELAY=60. Production: WINDOW=1209600 (14 days), WITHDRAW_DELAY=86400.
+WINDOW=900 WITHDRAW_DELAY=60 forge script script/DeployFactory.s.sol \
+  --rpc-url https://ethereum-sepolia-rpc.publicnode.com --broadcast --private-key $DEPLOYER_PRIVATE_KEY
+```
+
+## Local
+
+```sh
+anvil --hardfork osaka --block-time 2
+RECOVERY_DELAY=120 forge script script/DeployAccounts.s.sol --rpc-url http://127.0.0.1:8545 --broadcast \
+  --private-key 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80   # anvil account 0, local only
+```
+
+`--block-time 2` matters: recovery timers follow block time.
