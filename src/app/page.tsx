@@ -1,3 +1,4 @@
+import { CheckPlayground } from "@/components/check-playground";
 import { EnsOnboard } from "@/components/ens-onboard";
 import { HeroField } from "@/components/hero-field";
 import { PixelTakeover } from "@/components/pixel-takeover";
@@ -96,11 +97,7 @@ export default function Home() {
           <div className="wrap">
             <div className="section-kicker"><span>02 / THE CHECK</span><span>DETERMINISTIC · LOCAL · BEFORE SIGNING</span></div>
             <div className="how-heading"><h2>Trust the host.<br /><span>Check the ask.</span></h2><p>A small rule at the point of signing changes the whole payment flow.</p></div>
-            <div className="steps">
-              <article className="step"><span className="step-num">01</span><div><h3>Choose a host</h3><p>The buyer starts from the URL it chose to call. The server cannot redefine that identity in its payment response.</p></div><span className="step-symbol">⌁</span></article>
-              <article className="step"><span className="step-num">02</span><div><h3>Derive its vault</h3><p>CREATE2 maps the normalized host to one predictable address. No signup or registry lookup is needed for the check.</p></div><span className="step-symbol">▦</span></article>
-              <article className="step"><span className="step-num">03</span><div><h3>Compare before signing</h3><p>When <code>payTo</code> matches, proceed. When a host changes or the address differs, refuse and keep the evidence.</p></div><span className="step-symbol">↗</span></article>
-            </div>
+            <CheckPlayground />
           </div>
         </section>
 
