@@ -16,6 +16,10 @@ interface IPayeeOwnership {
 /// the factory, can request a withdrawal; it executes after `withdrawDelay`, and the owner or the guardian
 /// can cancel it until then (VLT-2, VLT-3). When ownership changes, every pending withdrawal of the old
 /// owner stops being executable (FAC-8). No admin; nothing else moves funds (VLT-6).
+///
+/// Anyone can send anything to any vault. Funds in a vault whose host is never claimed stay there; nobody
+/// can move them. Unwanted or tainted funds sent to a vault stay until its owner chooses to withdraw them
+/// (VLT-7).
 contract PayeeVault {
     struct Withdrawal {
         address token; // zero for ETH
