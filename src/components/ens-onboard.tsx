@@ -32,7 +32,7 @@ const MODES: Record<
     submit: "Find my vault",
     preview: (v) => `${cleanDomain(v) || "api.yourdomain.com"}.${VAULT_PARENT}`,
     idleHint: "One vault per domain, already reserved for you. No signup needed to get paid.",
-    doneHint: "Claiming with a DNSSEC proof is coming soon.",
+    doneHint: "Opening its vault…",
     normalize: (raw) => raw.toLowerCase().replace(/\s+/g, "").slice(0, 300),
     validate: (raw) => {
       const v = cleanDomain(raw);
@@ -63,8 +63,8 @@ const MODES: Record<
 };
 
 /**
- * Layout-only onboarding for both audiences. Vault lookup, claiming and wallet
- * creation are not wired yet; submitting shows a placeholder status.
+ * Onboarding for both audiences: a domain opens its vault in /vault (lookup and claim); a free wallet
+ * name goes to /dashboard, which creates the wallet and registers the name.
  */
 export function EnsOnboard() {
   const inputId = useId();
@@ -106,8 +106,9 @@ export function EnsOnboard() {
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!canSubmit) return;
+    setSubmitted(cfg.preview(value));
     if (mode === "wallet") router.push(`/dashboard?name=${encodeURIComponent(value)}`);
-    else setSubmitted(cfg.preview(value));
+    else router.push(`/vault?host=${encodeURIComponent(cleanDomain(value))}`);
   };
 
   return (
