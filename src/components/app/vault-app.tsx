@@ -16,8 +16,8 @@ import {
   type Hex,
 } from "viem";
 import { addressUrl, chain, publicClient, usdcAddress } from "@/lib/wallet/chain";
-import { ERROR_TEXT, STATUS, payeeFactoryAbi, payeeVaultAbi, type HostStatusName } from "@/lib/vault/abi";
-import { hostHash, normalizeHost, vaultFactory, vaultOf, vaultParent, vaultsLive } from "@/lib/vault/config";
+import { ERROR_TEXT, STATUS, identityRegistryAbi, payeeFactoryAbi, payeeVaultAbi, type HostStatusName } from "@/lib/vault/abi";
+import { agentRegistry, hostHash, normalizeHost, vaultFactory, vaultOf, vaultParent, vaultsLive } from "@/lib/vault/config";
 import { useInjectedWallet } from "@/lib/vault/injected";
 import { buildProof, dsFreshness, type BuiltProof } from "@/lib/vault/proof";
 import { AddressLink, Copy, Panel, StatusLine, eth, formatWait, short, type Status } from "./ui";
@@ -232,6 +232,7 @@ export function VaultApp() {
                 {(isOwner || isGuardian || state.withdrawals.length > 0) && (
                   <Withdrawals state={state} now={now} isOwner={isOwner} isGuardian={isGuardian} wallet={wallet} onDone={load} />
                 )}
+                {isOwner && <AgentLink state={state} wallet={wallet} onDone={load} now={now} />}
                 {isOwner && <TextRecords state={state} wallet={wallet} onDone={load} />}
                 {!state.deployed && <DeployPanel state={state} wallet={wallet} onDone={load} />}
               </div>
@@ -248,7 +249,7 @@ type Props = { state: HostState; wallet: Wallet; onDone: () => void };
 
 function useTx(onDone: () => void) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
-  const run = async (label: string, fn: () => Promise<Hex>) => {
+  const run = async (label: string, fn: () => Promise<Hex>): Promise<boolean> => {
     try {
       setStatus({ kind: "busy", text: `Confirm in your wallet: ${label}` });
       const hash = await fn();
@@ -257,15 +258,17 @@ function useTx(onDone: () => void) {
       if (r.status !== "success") throw new Error("Transaction reverted");
       setStatus({ kind: "ok", text: `${label}: done.`, hash });
       onDone();
+      return true;
     } catch (e) {
       setStatus({ kind: "error", text: errText(e) });
+      return false;
     }
   };
   return { status, setStatus, run, busy: status.kind === "busy" };
 }
 
 /** Simulates first so a revert shows the contract's reason before the wallet opens. */
-async function write(wallet: Wallet, args: { address: Address; abi: typeof payeeFactoryAbi | typeof payeeVaultAbi; functionName: string; args: readonly unknown[] }) {
+async function write(wallet: Wallet, args: { address: Address; abi: typeof payeeFactoryAbi | typeof payeeVaultAbi | typeof identityRegistryAbi; functionName: string; args: readonly unknown[] }) {
   const { wallet: w, account } = await wallet.connect();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- one helper for both ABIs
   const { request } = await publicClient.simulateContract({ ...(args as any), account });
@@ -490,6 +493,90 @@ function TextRecords({ state, wallet, onDone }: Props) {
         <input className="app-input" placeholder="value" value={value} onChange={(e) => setValue(e.target.value)} />
         <button type="button" className="button" disabled={tx.busy || !key} onClick={() => tx.run(`set ${key}`, () => write(wallet, { address: state.vault, abi: payeeVaultAbi, functionName: "setText", args: [key, value] }))}>Set</button>
       </div>
+      <StatusLine status={tx.status} />
+    </Panel>
+  );
+}
+
+/**
+ * APP-3, VLT-4: make the vault an ERC-8004 agent's `agentWallet`. The vault owner approves the exact
+ * `AgentWalletSet` digest (valid for at most 5 minutes); the agent NFT's owner then calls
+ * `setAgentWallet(agentId, vault, deadline, 0x)`. If the connected wallet owns both, it sends both.
+ */
+function AgentLink({ state, wallet, onDone, now }: Props & { now: number }) {
+  const tx = useTx(onDone);
+  const [registry, setRegistry] = useState<string>(agentRegistry ?? "");
+  const [agentId, setAgentId] = useState("");
+  const [agent, setAgent] = useState<{ owner: Address; wallet: Address } | null>(null);
+  const [pending, setPending] = useState<{ deadline: number; agentOwner: Address } | null>(null);
+  const id = /^\d+$/.test(agentId) ? BigInt(agentId) : null;
+  const reg = isAddress(registry) ? (registry as Address) : null;
+
+  useEffect(() => {
+    setAgent(null);
+    if (!reg || id === null) return;
+    let cancelled = false;
+    Promise.all([
+      publicClient.readContract({ address: reg, abi: identityRegistryAbi, functionName: "ownerOf", args: [id] }),
+      publicClient.readContract({ address: reg, abi: identityRegistryAbi, functionName: "getAgentWallet", args: [id] }),
+    ])
+      .then(([owner, w]) => !cancelled && setAgent({ owner, wallet: w }))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [reg, id, tx.status.kind]);
+
+  if (!state.deployed) return null;
+  const linked = agent?.wallet.toLowerCase() === state.vault.toLowerCase();
+  const me = wallet.account?.toLowerCase();
+
+  const link = async () => {
+    if (!reg || id === null || !agent) return;
+    const deadline = now + 240; // the registry accepts at most 5 minutes ahead
+    const approved = await tx.run("approve the agent link", () =>
+      write(wallet, { address: state.vault, abi: payeeVaultAbi, functionName: "approveAgentWallet", args: [reg, id, BigInt(deadline)] }),
+    );
+    if (!approved) return;
+    setPending({ deadline, agentOwner: agent.owner });
+    if (me === agent.owner.toLowerCase()) {
+      await tx.run("set the agent wallet", () =>
+        write(wallet, { address: reg, abi: identityRegistryAbi, functionName: "setAgentWallet", args: [id, state.vault, BigInt(deadline), "0x"] }),
+      );
+    }
+  };
+
+  const left = pending ? pending.deadline - now : 0;
+  return (
+    <Panel title="ERC-8004 agent" tag="AGENT WALLET" className="app-wide">
+      <p className="app-fine">
+        Make this vault your agent&rsquo;s registered wallet, so buyers checking the agent see the same address as the host. The vault
+        signs only this one link, for at most 5 minutes; it never signs anything else.
+      </p>
+      <div className="app-amount-row">
+        <input className="app-input" placeholder="Agent ID" inputMode="numeric" value={agentId} onChange={(e) => setAgentId(e.target.value.trim())} aria-label="Agent ID" />
+        <input className="app-input" placeholder="Identity registry 0x…" value={registry} onChange={(e) => setRegistry(e.target.value.trim())} aria-label="Identity registry" />
+        <span />
+        <button type="button" className="button" disabled={tx.busy || !agent || linked} onClick={link}>
+          {linked ? "Linked" : "Link agent"}
+        </button>
+      </div>
+      {agent && (
+        <dl className="app-kv">
+          <div><dt>Agent owner</dt><dd><AddressLink address={agent.owner} /></dd></div>
+          <div><dt>Agent wallet</dt><dd>{agent.wallet === zeroAddress ? "—" : <AddressLink address={agent.wallet} />}{linked && <span className="app-pill is-ok" style={{ marginLeft: 8 }}>THIS VAULT</span>}</dd></div>
+        </dl>
+      )}
+      {reg && id !== null && !agent && <p className="app-fine">No such agent in that registry.</p>}
+      {pending && !linked && me !== pending.agentOwner.toLowerCase() && left > 0 && (
+        <div className="app-proof">
+          <p className="app-fine">
+            Approved. The agent&rsquo;s owner, {short(pending.agentOwner)}, must now send this within {formatWait(left)}:
+          </p>
+          <code>{`setAgentWallet(${agentId}, ${state.vault}, ${pending.deadline}, 0x)`}</code>
+          <Copy value={`cast send ${reg} "setAgentWallet(uint256,address,uint256,bytes)" ${agentId} ${state.vault} ${pending.deadline} 0x`} label="Copy cast command" />
+        </div>
+      )}
       <StatusLine status={tx.status} />
     </Panel>
   );
