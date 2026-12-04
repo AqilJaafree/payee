@@ -65,7 +65,17 @@ Changing a vault's owner opens a public challenge window of at least 14 days, lo
 Compare this with publishing the address in a DNS record: there, a hijack pays out instantly. With a claimed Payee vault, a hijack has to last weeks, in public, and the owner can contest it. (A domain nobody has claimed yet has no owner to contest for it, and a long enough hijack still wins; see the limits below.)
 
 **5. Wallets can pay a domain by name.**
-Through ENS (Ethereum's naming system), `api.weather.xyz.payee.eth` resolves to the domain's payment address for every domain, with nothing registered. Wallets that support the new version of ENS can pay a domain by name with no plugin. MetaMask's browser extension does today; some wallets still only look names up on mainnet.
+Through ENS (Ethereum's naming system), `api.weather.xyz.vault.payee.eth` resolves to the domain's payment address for every domain, with nothing registered. Wallets that support the new version of ENS can pay a domain by name with no plugin. MetaMask's browser extension does today; some wallets still only look names up on mainnet.
+
+**6. Vaults for domains, wallets for people.**
+Payee names live in two separate branches, so they can never clash:
+
+- **`<host>.vault.payee.eth`** is a domain's vault, for sellers and agents that have a domain. It's derived from the domain, so it's unique the same way the domain is, and nobody registers it.
+- **`<name>.wallet.payee.eth`** is a wallet name for people, and for agents without a domain. Names are first come, first served: once `alice.wallet.payee.eth` is registered, nobody else can register it.
+
+A wallet name is never a payee. The check only trusts the vault derived from the host being paid.
+
+**Agents without a domain** get a wallet. They can pay other sellers (with the check) and can send their own funds to their owner at any time, with no domain needed. What they can't have is a vault: money in a vault is released only to an owner who proves they control the domain. So if an owner wants to withdraw an agent's earnings from a vault, the agent needs a domain. Selling over x402 with Payee protection also needs a domain, because buyers derive the payee from the domain they call.
 
 ## How it works between agents
 
@@ -104,7 +114,7 @@ Agent A (the buyer) wants a weather forecast from Agent B (the seller), which ch
 
 **The domain is the payee.**
 
-1. You type your own domain. Its payment address appears instantly, computed in the browser. MetaMask sends to `yourdomain.com.payee.eth`. Nothing was registered.
+1. You type your own domain. Its payment address appears instantly, computed in the browser. MetaMask sends to `yourdomain.com.vault.payee.eth`. Nothing was registered.
 2. Our buyer agent has a small budget and three weather sellers to choose from, all on domains we own. It tries the cheapest first.
 3. The cheapest seller's site redirects to an attacker's domain. A standard agent pays the attacker. Ours refuses, and its own log says why: "refused: REDIRECT_HOST_CHANGED, switching seller". The next seller doesn't use Payee, and the log says exactly that ("not using Payee", not "fraud") before skipping it. The third is paid straight into its domain's vault, which doesn't exist as a contract yet. Every decision is a hash and a comparison, never the language model.
 
@@ -139,6 +149,8 @@ We think of this as a public good with paid conveniences around it. The check is
 - **Sellers are paid into a vault, not their own wallet.** It's non-custodial, but it's a change for them, and an agent that resells has to withdraw before it can spend.
 - **Payee checks the domain you chose, not whether you chose well.** An agent that calls a lookalike domain pays that domain's vault. Picking the right seller is still discovery's job.
 - **No domain, no Payee.** Local tool servers and payment networks that name no address are outside it. Gateways that resell other sellers' tools get paid as themselves.
+- **Agents without a domain can't be paid into a vault.** They get a wallet name and send funds to their owner directly; withdrawing from a vault needs a domain.
+- **Wallet names are first come, first served.** An app can show whether a name looks free, but only the registrar contract decides, so two people racing for the same name can't both get it.
 - **Only the signer can enforce it.** The payment service that settles a payment can't protect buyers from a hijack, because the attacker chooses the service.
 
 ## Questions we'd like feedback on
