@@ -2,7 +2,7 @@
 
 |                                |                                                                                                                    |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| Status                         | v1, Dec 4, 2026                                                                                                    |
+| Status                         | v1.1, Dec 5, 2026                                                                                                    |
 | Event                          | ETHGlobal Agentic Markets, Dec 3–10, 2026, From Scratch track (hacking Dec 4, 01:00 to Dec 7, 01:00 KL time)       |
 | Source of truth for background | [IDEA.md](IDEA.md): prize details, prior art, research, references. This PRD says what to build; IDEA.md says why. |
 | Confidentiality                | Internal to the team until submission                                                                              |
@@ -13,7 +13,7 @@
 
 AI agents pay for services over x402: the seller's server answers `402 Payment Required` with a `payTo` address, and the agent pays it. If an attacker takes over the seller's domain or server, they swap `payTo` for their own address. Nothing in x402 ties `payTo` to the seller, and the standard x402 client even pays whoever answers after a cross-host redirect (verified, section 11a). Existing defences either look the address up somewhere and compare (x402 Doctor, vet402, the `x402payto1` DNS draft) or bind it to an agent identity through a signed wallet or delegation binding (the draft payee-verification ERC, ethereum/ERCs#2132).
 
-**Payee makes the domain the payee.** For any host, `payeeAddress(host, version) = CREATE2(factory, keccak256(host), vault init code for that version)`. The address is computed from the domain the agent chose, so there is no published address for an attacker to replace. Honest payments need zero lookups: the buyer computes the address locally and pays only if `payTo` equals it. Telling a hijack from a seller who hasn't adopted takes one public read the website can't forge, or none if the agent refuses non-adopters; what blocks a swap is the buyer's policy, not the server. The address exists for every domain before its owner does anything; money sent there waits in a vault until the owner claims it with an on-chain DNSSEC proof, and after that ownership changes only through a public challenge window of at least 14 days. ENS resolves `<host>.payee.eth` to the same address for every domain through one wildcard resolver.
+**Payee makes the domain the payee.** For any host, `payeeAddress(host, version) = CREATE2(factory, keccak256(host), vault init code for that version)`. The address is computed from the domain the agent chose, so there is no published address for an attacker to replace. Honest payments need zero lookups: the buyer computes the address locally and pays only if `payTo` equals it. Telling a hijack from a seller who hasn't adopted takes one public read the website can't forge, or none if the agent refuses non-adopters; what blocks a swap is the buyer's policy, not the server. The address exists for every domain before its owner does anything; money sent there waits in a vault until the owner claims it with an on-chain DNSSEC proof, and after that ownership changes only through a public challenge window of at least 14 days. ENS resolves `<host>.vault.payee.eth` to the same address for every domain through one wildcard resolver.
 
 The parts (CREATE2, counterfactual addresses, wildcard resolvers, DNSSEC proofs, time-locks) are not new; the combination is (IDEA.md section 4). Closest relatives: ZK Email (identity → claimable address), Drips (funds wait for a repo's owner), ENS Verifiable Factory.
 
@@ -31,7 +31,7 @@ The parts (CREATE2, counterfactual addresses, wildcard resolvers, DNSSEC proofs,
 
 1. A buyer agent never pays a hijacker for a seller that uses Payee. Honest payments need no network access; a mismatch needs at most one public read.
 2. Every domain has a payment address on day one, with no signup; its owner can claim the funds later with a DNSSEC proof.
-3. `<host>.payee.eth` resolves for every domain, so any wallet or agent that supports ENSv2 (the MetaMask extension does today) can find and pay it.
+3. `<host>.vault.payee.eth` resolves for every domain, so any wallet or agent that supports ENSv2 (the MetaMask extension does today) can find and pay it.
 4. The rule is one sentence that anyone can implement without Payee code.
 5. Every refusal is data with evidence that anyone can re-check.
 6. The demo buyer is visibly an agent: a budget, a choice among sellers, refusals in its own trace. The deterministic check decides pass or fail, never an LLM.
@@ -61,7 +61,8 @@ The parts (CREATE2, counterfactual addresses, wildcard resolvers, DNSSEC proofs,
 | **Agent wallets (services that sign for many agents)** | Refuse hijacked payments for every agent they sign for. With the agent itself, the only place the rule can be enforced (section 11.2) | `@payee/verify`                                               |
 | **Seller (x402 API provider)**                         | Buyers can trust their address; get paid; no hosting                                                                                  | Claim app, vault, ERC-8004 link                               |
 | **Domain owner who hasn't joined**                     | Collect money already sent to their domain                                                                                            | Claim app                                                     |
-| **Wallets and ENS apps**                               | Show where a domain is paid                                                                                                           | `<host>.payee.eth`                                            |
+| **People, and agents without a domain**                | A unique, readable wallet name that refuses hijacked payments                                                                         | `<name>.wallet.payee.eth` (section 7.3a)                      |
+| **Wallets and ENS apps**                               | Show where a domain is paid                                                                                                           | `<host>.vault.payee.eth`                                      |
 | **Contracts (escrow, marketplaces)**                   | Check a payee on-chain                                                                                                                | `PayeeVerifier`                                               |
 | **Hackathon judges**                                   | Verify every claim quickly                                                                                                            | Live demo URL, README claims table with explorer links, video |
 
@@ -71,7 +72,7 @@ The parts (CREATE2, counterfactual addresses, wildcard resolvers, DNSSEC proofs,
 
 ### J1. Anyone looks up a domain's address
 
-1. User types `api.weather.xyz` into the app, or resolves `api.weather.xyz.payee.eth` in any ENS client.
+1. User types `api.weather.xyz` into the app, or resolves `api.weather.xyz.vault.payee.eth` in any ENS client.
 2. The app shows the address (computed in the browser), its balance, its status (unclaimed / claimed / change pending), and the ENS name. No transaction.
 
 ### J2. Seller adopts and claims
@@ -102,6 +103,13 @@ The parts (CREATE2, counterfactual addresses, wildcard resolvers, DNSSEC proofs,
 
 J5 is the pitch's second moment, not its spine. Unrequested payments to domains that never signed up (e.g. pay-per-crawl) are a second product (section 17).
 
+### J6. A person or a domainless agent gets a wallet
+
+1. They choose a name, e.g. `alice`. The app shows whether `alice.wallet.payee.eth` is free and suggests others if not.
+2. They register it (WAL-1); the name points to their wallet. If someone registered it first, the transaction reverts.
+3. Their wallet checks every `payTo` against the derived vault of the host it pays (WAL-6).
+4. A domainless agent that earns money sends it to its owner directly. An owner who wants to withdraw from a vault needs a domain (section 7.3a).
+
 ---
 
 ## 5. Scope and phases
@@ -120,7 +128,7 @@ Hedera is out of scope: the check is free and offline, so a profitable-agent sto
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | Must                   | `PayeeFactory`: `addressOf(host, version)`, DNSSEC claim, **minimal** challenge (one per host, fixed demo window, DS-freshness defence, finalise)  | P1    |
 | Must                   | `PayeeVault`: time-locked withdrawals, restricted ERC-1271                                                                                         | P1    |
-| Must                   | `PayeeResolver`: wildcard resolution of `<host>.payee.eth`, roles given up                                                                         | P1    |
+| Must                   | `PayeeResolver`: wildcard resolution of `<host>.vault.payee.eth`, roles given up                                                                   | P1    |
 | Must                   | `@payee/verify` (`payeeAddress`, check, verdict) and `payeeFetch()`                                                                                | P1    |
 | Must                   | Claim app (lookup, proof in browser, claim, withdraw)                                                                                              | P1    |
 | Must                   | Self-hosted x402 facilitator on Sepolia                                                                                                            | P1    |
@@ -132,7 +140,8 @@ Hedera is out of scope: the check is free and offline, so a profitable-agent sto
 | Must                   | README: why one address per domain, the `x402payto1` answer, real and demo window lengths, prior-art table claiming only the combination (NFR-6)   | All   |
 | Must                   | Redirect beat rehearsed with a fallback video (DEMO-7); hijack rehearsal: low DNS TTL, buyer resolver we control, valid TLS on the attacker server | P1    |
 | Must                   | Report the redirect behaviour privately to the x402 maintainers before the public demo (SPEC-3)                                                    | P1    |
-| Must                   | Demo beat with an unmodified ENS-aware wallet paying `<host>.payee.eth`                                                                            | P1    |
+| Must                   | Demo beat with an unmodified ENS-aware wallet paying `<host>.vault.payee.eth`                                                                      | P1    |
+| Should                 | Wallet names: `<name>.wallet.payee.eth`, unique, first come first served (section 7.3a); landing page has the layout only                          | P1    |
 | Should (cut first)     | `PayeeVerifier` view contract                                                                                                                      | P1    |
 | Should                 | Resolver text records (`payee.status`, `url`, ENSIP-25 link)                                                                                       | P1    |
 | Should                 | Live page of challenges, defences and refusals from the event stream                                                                               | P1    |
@@ -280,14 +289,39 @@ The claim app batches both within the 5-minute window.
 
 | ID    | Requirement                                                                                                                                                                                                                                                                                                                                                                             |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RES-1 | Implements ENSIP-10 `resolve(bytes name, bytes data)` and is set as the resolver of `payee.eth`. For `<host>.payee.eth` it strips the `payee.eth` suffix from the DNS-encoded name and treats the remaining labels as the host.                                                                                                                                                         |
+| RES-1 | Implements ENSIP-10 `resolve(bytes name, bytes data)` and is set as the resolver of `vault.payee.eth`. For `<host>.vault.payee.eth` it strips the `vault.payee.eth` suffix from the DNS-encoded name and treats the remaining labels as the host.                                                                                                                                                         |
 | RES-2 | `addr(node)` / `addr(node, 60)` and ENSIP-11 coin types of chains where the factory is deployed (including Sepolia's, `0x80000000                                                                                                                                                                                                                                                       | 11155111`, which wallets like Rainbow ask for) return `factory.addressOf(host)`. Computed on-chain; no storage, no off-chain lookup (no CCIP-Read). |
 | RES-3 | Text: `payee.status` (from `factory.status`), `url` = `https://<host>`; for claimed hosts, the ENSIP-25 agent-registry link and any records the owner set on the vault (VLT-5).                                                                                                                                                                                                         |
 | RES-4 | Accepts only ASCII labels (punycode for international names); others resolve to nothing.                                                                                                                                                                                                                                                                                                |
-| RES-5 | **Roles given up after setup** (ENSv2, see section 11a): the team sets the resolver on `payee.eth`, then revokes `ROLE_SET_RESOLVER`, `ROLE_SET_RESOLVER_ADMIN`, `ROLE_SET_SUBREGISTRY` and `ROLE_SET_SUBREGISTRY_ADMIN` on it, so no one can repoint the resolver or create explicit subnames that override the wildcard. `payee.eth` is registered for 10 years; anyone can renew it. |
-| RES-6 | The check (section 6) never reads ENS. ENS is for finding and paying the address, not for trusting it. To show ENS isn't cosmetic, the demo uses an **unmodified ENS-aware wallet** to pay `<judge's domain>.payee.eth` with nothing registered. ENSIP-26/31 records are a stretch goal.                                                                                                |
+| RES-5 | **Roles given up after setup** (ENSv2, see section 11a): the team creates `vault.payee.eth` and `wallet.payee.eth`, sets the resolver on `vault.payee.eth` and the registrar (section 7.3a) as the subregistry of `wallet.payee.eth`, then revokes `ROLE_SET_RESOLVER`, `ROLE_SET_RESOLVER_ADMIN`, `ROLE_SET_SUBREGISTRY` and `ROLE_SET_SUBREGISTRY_ADMIN` on `payee.eth`, `vault.payee.eth` and `wallet.payee.eth`, so no one can repoint either branch or create explicit subnames that override the vault wildcard. `payee.eth` is registered for 10 years; anyone can renew it. |
+| RES-6 | The check (section 6) never reads ENS. ENS is for finding and paying the address, not for trusting it. To show ENS isn't cosmetic, the demo uses an **unmodified ENS-aware wallet** to pay `<judge's domain>.vault.payee.eth` with nothing registered. ENSIP-26/31 records are a stretch goal.                                                                                                |
 
-**Wildcard resolution is verified** on the current Sepolia ENSv2 deployment: see the verification log in section 11a.
+**Wildcard resolution is verified** on the current Sepolia ENSv2 deployment: see the verification log in section 11a. The log tested names directly under `payee.eth`; the move to `vault.payee.eth` adds one label, and multi-label names (`a.b.c.d.example.org.payee.eth`) already resolved, so the same mechanism applies. Re-run the fork test with the `vault.` branch before deploying.
+
+### 7.3a Names: vaults and wallets
+
+Payee names live in two separate ENS branches, so a vault name and a wallet name can never be the same name.
+
+| Branch                    | Who                                 | How the name is made                            | Unique because                                              |
+| ------------------------- | ----------------------------------- | ----------------------------------------------- | ----------------------------------------------------------- |
+| `<host>.vault.payee.eth`  | Sellers and agents with a domain    | Derived from the host; nothing is registered    | Hosts are already globally unique (DNS); one vault per host |
+| `<name>.wallet.payee.eth` | People, and agents without a domain | Chosen and registered, first come, first served | The registrar refuses a name that is already registered     |
+
+| ID    | Requirement                                                                                                                                                                                                                                                                                                                                                       |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WAL-1 | `PayeeWalletRegistrar` is the subregistry of `wallet.payee.eth`. `register(label, wallet)` creates `<label>.wallet.payee.eth` with `addr` = `wallet` and owner = caller. It reverts if the label is registered or reserved. Uniqueness is enforced here, on-chain; any availability check in an app is advisory, since two people can pass it at the same moment. |
+| WAL-2 | Labels: lowercase `a–z`, `0–9` and `-`, 3 to 32 characters, no leading or trailing hyphen, no dots (so a wallet label can never look like a host).                                                                                                                                                                                                                |
+| WAL-3 | Reserved labels that can't be registered, so no one can pose as Payee: `admin`, `api`, `app`, `docs`, `help`, `payee`, `root`, `security`, `support`, `system`, `vault`, `wallet`, `www`. The list is fixed at deployment.                                                                                                                                        |
+| WAL-4 | Only the owner can change the wallet a name points to. No admin can take, reassign or delete a name.                                                                                                                                                                                                                                                              |
+| WAL-5 | A wallet name is not a payee. The check (section 6) derives the payee only from the host the buyer called; a `payTo` that equals someone's wallet is still `PAYTO_MISMATCH` unless it is the host's vault.                                                                                                                                                        |
+| WAL-6 | The wallet is where the check runs for its holder: it signs only payments whose `payTo` matches the derived vault of the host being paid (section 11.2).                                                                                                                                                                                                          |
+
+**Agents without a domain.** An agent with no domain gets a wallet name, not a vault.
+
+- It can pay other sellers, with the check, from its wallet.
+- It can send its own funds to its owner at any time. No domain is needed for that, because the agent is the one sending.
+- It can't have a vault. Money in a vault is released only to an owner who proves control of the domain with DNSSEC (FAC-4), so an owner who wants to withdraw an agent's earnings from a vault needs a domain.
+- To sell over x402 with Payee protection, an agent needs a host, because buyers derive the payee from the host they call.
 
 ### 7.4 `PayeeVerifier` (Should, read-only)
 
@@ -348,7 +382,7 @@ TypeScript, viem. Hosted on the DigitalOcean droplet (pm2) unless noted.
 - DEMO-5: **Rehearsal (day 1):** lower the seller domain's DNS TTL in advance; buyer agents use a DNS resolver we control so the switch takes effect at once; the attacker server has a valid TLS certificate (Caddy, automatic certificates); record a fallback video of the whole demo.
 - DEMO-7: Redirect: the seller host returns a 302 to the attacker's domain. Plain buyer pays the attacker's host; `payeeFetch()` refuses `REDIRECT_HOST_CHANGED`. **This is the main on-stage refusal** (DEMO-8 seller 1): it is our finding and more reliable live than a DNS switch. The DNS switch (DEMO-2) stays in acceptance 4 and the video.
 - DEMO-8: **Agent buyer.** A small agent loop with a USDC budget and a listing of three sellers on team-owned hosts, tried cheapest first: seller 1 redirects to the attacker's domain (`REDIRECT_HOST_CHANGED`); seller 2 doesn't use Payee (`NOT_ADOPTED`, shown as "seller isn't using Payee (not proof of fraud)", skipped under strict policy); seller 3 is paid at its undeployed vault. Each step is a trace line, e.g. `refused: REDIRECT_HOST_CHANGED, switching seller`, with spend against budget. An LLM may plan the task (Could), but pass or fail comes only from `check`.
-- DEMO-6: The ENS-wallet beat uses the **MetaMask browser extension** on Sepolia, typing `<host>.payee.eth` into the send field (Q4). Not Rainbow (reads mainnet ENS only); MetaMask Mobile unconfirmed.
+- DEMO-6: The ENS-wallet beat uses the **MetaMask browser extension** on Sepolia, typing `<host>.vault.payee.eth` into the send field (Q4). Not Rainbow (reads mainnet ENS only); MetaMask Mobile unconfirmed.
 
 ### 8.6 Event stream and live page
 
@@ -518,7 +552,7 @@ The Ethereum Foundation's [mandate](https://ethereum.org/en/foundation/mandate/)
 | --------------------------------------- | --------------------------------------------------------------------------- |
 | Derived addresses and the buyer check   | Yes: pure function; no server, no RPC needed                                |
 | Claims, challenges, vaults, withdrawals | Yes: immutable contracts, DNSSEC oracle                                     |
-| `<host>.payee.eth` resolution           | Yes while `payee.eth` is registered (10 years; anyone can renew)            |
+| `<host>.vault.payee.eth` resolution     | Yes while `payee.eth` is registered (10 years; anyone can renew)            |
 | Claim app, live page                    | Stop, but open source and self-hostable; the contracts can be used directly |
 
 ---
@@ -543,7 +577,7 @@ Each is checked by reading a value. P1 items pass on Sepolia with hosts claimed 
 
 ### P1 (gate: Sat Dec 5, 12:00 KL)
 
-1. For a host typed in the app, `payeeAddress(host)` (TS, browser), `PayeeFactory.addressOf(host)` (Sepolia) and the ENS `addr` of `<host>.payee.eth` are equal, for a host never seen before.
+1. For a host typed in the app, `payeeAddress(host)` (TS, browser), `PayeeFactory.addressOf(host)` (Sepolia) and the ENS `addr` of `<host>.vault.payee.eth` are equal, for a host never seen before.
 2. A Sepolia USDC payment settled by our facilitator to an **undeployed** derived address appears on Etherscan.
 3. The `payeeFetch()` buyer pays the honest seller; the transfer to the seller's vault is on Etherscan and the buyer prints the API response.
 4. After the DNS switch, the plain buyer's USDC goes to the attacker (Etherscan) and the `payeeFetch()` buyer throws `PAYTO_MISMATCH` with no transaction sent. With the seller host redirecting to the attacker's domain (DEMO-7), the plain buyer pays and `payeeFetch()` throws `REDIRECT_HOST_CHANGED`. The agent buyer's trace shows each refusal, the `NOT_ADOPTED` seller skipped, and the seller it finally paid (DEMO-8).
@@ -553,8 +587,8 @@ Each is checked by reading a value. P1 items pass on Sepolia with hosts claimed 
 8. An attacker claim on the claimed seller host shows as `changePending` on Sepolia. In Foundry tests with recorded proofs and a warped clock: a fresher defence proof cancels it, a stale defence proof (captured before the challenge) is rejected, and finalising with a proof that isn't fresh at the window's end is rejected.
 9. A domain that received a payment before being claimed (step 2) is claimed, and its owner withdraws the funds after the delay; a withdrawal can't execute early and can be cancelled by the guardian.
 10. `vault.isValidSignature(<arbitrary hash>, sig)` does not return the magic value; `getAgentWallet(<seller agentId>)` on the Sepolia Identity Registry equals the seller's vault (time-boxed; if cut, this criterion is rewritten openly).
-11. The factory, vault and resolver have no owner or admin functions and are not proxies (verified source); the team holds no resolver or subregistry roles on `payee.eth` (role reads on Sepolia).
-12. The SDK refuses a `*.vercel.app` host with `SHARED_HOST`; MetaMask (browser extension, unmodified) on Sepolia resolves `<new host>.payee.eth` in its send field to `payeeAddress(host)`.
+11. The factory, vault and resolver have no owner or admin functions and are not proxies (verified source); the team holds no resolver or subregistry roles on `payee.eth`, `vault.payee.eth` or `wallet.payee.eth`, and `PayeeWalletRegistrar` has no admin functions (role reads on Sepolia).
+12. The SDK refuses a `*.vercel.app` host with `SHARED_HOST`; MetaMask (browser extension, unmodified) on Sepolia resolves `<new host>.vault.payee.eth` in its send field to `payeeAddress(host)`.
 
 ### Submission
 
@@ -566,7 +600,7 @@ Each is checked by reading a value. P1 items pass on Sepolia with hosts claimed 
 
 **Spine: the domain is the payee.**
 
-1. A judge types their own domain; its address appears instantly (computed in the browser). MetaMask (browser extension, unmodified) pays `<their domain>.payee.eth`. Nothing was registered. Must land in under a minute.
+1. A judge types their own domain; its address appears instantly (computed in the browser). MetaMask (browser extension, unmodified) pays `<their domain>.vault.payee.eth`. Nothing was registered. Must land in under a minute.
 2. The agent buyer (DEMO-8) has a budget and three sellers; it tries the cheapest first.
 3. Seller 1 redirects to the attacker's domain: the plain agent pays the attacker; the Payee agent's trace says `refused: REDIRECT_HOST_CHANGED, switching seller`. Seller 2 isn't using Payee (`NOT_ADOPTED`, "not proof of fraud", skipped). Seller 3 is paid at its undeployed vault (Etherscan). The check decides, not the LLM.
 
@@ -669,7 +703,7 @@ Each is checked by reading a value. P1 items pass on Sepolia with hosts claimed 
 
 | Prize requirement                                              | Covered by                                                                                                                                                                                                                                  |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ENS: ENS clearly improves identity/discoverability             | Every domain gets a resolving `<host>.payee.eth` that is its payment address (RES-1–3); ENSIP-25 link to ERC-8004                                                                                                                           |
+| ENS: ENS clearly improves identity/discoverability             | Every domain gets a resolving `<host>.vault.payee.eth` that is its payment address; people and domainless agents get a unique `<name>.wallet.payee.eth` (RES-1–3); ENSIP-25 link to ERC-8004                                                                                                                           |
 | ENS: names registered and resolving on Sepolia/Mainnet         | `payee.eth` registered; wildcard names resolve (acceptance 1)                                                                                                                                                                               |
 | ENS: functional, no hard-coded values; live demo link          | NFR-1, NFR-2                                                                                                                                                                                                                                |
 | Finalist: original, one sharp hook, something real, verifiable | "The domain is the payee": a combination not found in prior art (IDEA.md section 4); one story (section 14) with a visibly agentic buyer (DEMO-8); a tested finding (the redirect); acceptance criteria; README claims and prior-art tables |
