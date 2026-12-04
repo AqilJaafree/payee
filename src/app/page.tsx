@@ -1,5 +1,6 @@
 import { EnsOnboard } from "@/components/ens-onboard";
 import { HeroField } from "@/components/hero-field";
+import { PixelTakeover } from "@/components/pixel-takeover";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const trace = [
@@ -60,14 +61,35 @@ export default function Home() {
           <div className="section-kicker"><span>01 / THE FAILURE MODE</span><span>NO TRUST IN THE RESPONSE</span></div>
           <div className="problem-grid">
             <h2>An agent pays<br />what it’s told.</h2>
-            <div className="problem-copy"><p>Today, a payment request can name any address. A compromised server—or a cross-domain redirect—can quietly change who gets paid.</p><p className="problem-emphasis">Payee ties the recipient to the domain the agent chose, before a signature exists.</p></div>
+            <div className="problem-copy">
+              <p>Today, a payment request can name any address. A compromised server or a cross-domain redirect can quietly change who gets paid.</p>
+              <p className="problem-emphasis">Payee ties the recipient to the domain the agent chose, before a signature exists.</p>
+            </div>
           </div>
-          <div className="equation">
-            <div className="equation-cell"><span className="micro">THE AGENT REQUESTS</span><strong>api.weather.xyz</strong><small>HOST · SOURCE OF TRUTH</small></div>
-            <div className="equation-symbol">→</div>
-            <div className="equation-cell equation-result"><span className="micro">ILLUSTRATIVE ADDRESS</span><strong>0x 7f…a92c</strong><small>DETERMINISTIC · SAME FOR EVERYONE</small></div>
-            <div className="equation-stamp">NO PUBLISHED<br />ADDRESS TO SWAP</div>
+          <div className="compare" role="group" aria-label="The same tampered payment request, without and with Payee">
+            <article className="compare-card is-bad">
+              <header className="compare-head"><span className="compare-tag">WITHOUT PAYEE</span><span className="compare-sub">Agent trusts the response</span></header>
+              <PixelTakeover variant="bad" />
+              <ol className="compare-steps">
+                <li><span className="cs-key">Agent calls</span><code className="cs-val">api.weather.xyz</code></li>
+                <li className="is-tampered"><span className="cs-key">402 response says</span><code className="cs-val">payTo 0xbad…0666</code><span className="cs-flag">SWAPPED</span></li>
+                <li><span className="cs-key">Agent checks against</span><span className="cs-val cs-muted">nothing</span></li>
+              </ol>
+              <footer className="compare-result"><span className="cr-mark" aria-hidden="true">×</span><span><b>Pays the attacker.</b> No one notices until the money is gone.</span></footer>
+            </article>
+
+            <article className="compare-card is-good">
+              <header className="compare-head"><span className="compare-tag">WITH PAYEE</span><span className="compare-sub">Agent computes the payee itself</span></header>
+              <PixelTakeover variant="good" />
+              <ol className="compare-steps">
+                <li><span className="cs-key">Agent calls</span><code className="cs-val">api.weather.xyz</code></li>
+                <li><span className="cs-key">Agent derives</span><span className="cs-derive"><code>api.weather.xyz<i>.vault.payee.eth</i></code><span aria-hidden="true">↓</span><code className="cs-addr">0x7f…a92c</code></span></li>
+                <li className="is-tampered"><span className="cs-key">402 response says</span><code className="cs-val">payTo 0xbad…0666</code><span className="cs-flag">MISMATCH</span></li>
+              </ol>
+              <footer className="compare-result"><span className="cr-mark" aria-hidden="true">✓</span><span><b>Refuses before signing.</b> Nothing is published for an attacker to replace.</span></footer>
+            </article>
           </div>
+          <p className="compare-note">Addresses are illustrative. The domain is what the agent calls; its ENS name <code>&lt;host&gt;.vault.payee.eth</code> resolves to the same derived vault.</p>
         </section>
 
         <section className="how-section" id="how">
