@@ -2,9 +2,7 @@
   "name": "payee-packages",
   "private": true,
   "type": "module",
-  "workspaces": [
-    "verify"
-  ],
+  "workspaces": ["verify", "fetch"],
   "scripts": {
     "test": "npm test --workspaces",
     "typecheck": "npm run typecheck --workspaces",

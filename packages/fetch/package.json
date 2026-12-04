@@ -1,0 +1,35 @@
+{
+  "name": "@payee/fetch",
+  "version": "0.1.0",
+  "description": "payeeFetch(): the x402 fetch client, with the Payee check before any signature.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --conditions=source --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@payee/verify": "0.1.0"
+  },
+  "peerDependencies": {
+    "@x402/fetch": "^2.33.0"
+  },
+  "devDependencies": {
+    "@x402/core": "2.33.0",
+    "@x402/evm": "2.33.0",
+    "@x402/fetch": "2.33.0",
+    "viem": "2.58.10"
+  }
+}
