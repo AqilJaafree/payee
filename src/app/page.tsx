@@ -1,3 +1,4 @@
+import { HeroField } from "@/components/hero-field";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const trace = [
@@ -33,26 +34,20 @@ export default function Home() {
       </header>
 
       <main id="main">
-        <section className="hero wrap" id="top">
-          <div className="hero-copy">
-            <div className="eyebrow"><span className="status-light" /> PAYMENT INTEGRITY FOR AGENTS <span className="eyebrow-index">001—026</span></div>
-            <h1>Your domain<br />already has<br /><span>an address<span className="cyan">.</span></span></h1>
-            <p className="hero-lede">Payee makes the domain the payee. Agents compute the address from the host they chose—and refuse a payment that doesn’t match.</p>
-            <div className="hero-actions">
-              <a className="button button-primary" href="#how">See how it works <span>↓</span></a>
-              <a className="text-link" href="#principles">Read the principles <span>↗</span></a>
+        <section className="hero" id="top" aria-labelledby="hero-title">
+          <HeroField />
+          <div className="wrap hero-inner">
+            <div className="hero-copy">
+              <div className="eyebrow"><span className="status-light" /> PAYMENT INTEGRITY FOR AGENTS</div>
+              <h1 id="hero-title">Every domain<br />already has<br /><span>an address<span className="cyan">.</span></span></h1>
+              <p className="hero-lede">Payee makes the domain the payee. Sellers get paid at an address computed from their domain, with nothing to publish. Agents compute that same address before they sign, and refuse a payment that doesn’t match.</p>
+              <div className="hero-actions">
+                <a className="text-link" href="#how">See how it works <span aria-hidden="true">↓</span></a>
+                <a className="text-link" href="#principles">Read the principles <span aria-hidden="true">↗</span></a>
+              </div>
+              <div className="hero-note"><span className="note-square" /> ZERO LOOKUPS FOR HONEST PAYMENTS</div>
             </div>
-            <div className="hero-note"><span className="note-square" /> ZERO LOOKUPS FOR HONEST PAYMENTS</div>
           </div>
-
-          <div className="hero-art" aria-label="Abstract ASCII rendering of a protected payment vault">
-            <div className="art-meta"><span>HOST → VAULT</span><span>FIG. 01</span></div>
-            <pre className="ascii-art" aria-hidden="true">{`             .:+#######*+:.\n          .+#################+.\n        :#######################:\n      .#########%%%%%%%###########.\n     +######%%%@@@@@@@@@%%%##########+\n    +####%%@@@#############@@@%%######+\n   :###%%@@##   .-====-.   ##@@%%######:\n   ###%@@##   :##########:   ##@@%#######\n  +##%@@#   .##############.   #@@%#######+\n  ##%@@#   ##  .--------.  ##   #@@%######\n  ##%@@#   ##  | PAYEE  |  ##   #@@%######\n  +##%@@#   ##  '--------'  ##   #@@%####+\n   ###%@@##   '############'   ##@@%####\n   :###%%@@##.             .##@@%%####:\n    +####%%@@@#############@@@%%######+\n     +######%%%@@@@@@@@@%%%##########+\n      .#########%%%%%%%###########.\n        :#######################:\n          .+#################+.\n             .:+#######*+:.`}</pre>
-            <div className="art-callout"><span className="callout-rule" /> <span>THE VAULT IS DERIVED<br />FROM THE DOMAIN</span></div>
-            <div className="art-bottom"><span>CREATE2 / COUNTERFACTUAL</span><span>NO REGISTRATION REQUIRED</span></div>
-            <div className="art-cross cross-one">+</div><div className="art-cross cross-two">+</div>
-          </div>
-          <div className="hero-index">PAYMENTS, WITH PROVENANCE <span>●</span> 01 / 04</div>
         </section>
 
         <section className="signal-strip" aria-label="Core properties">
