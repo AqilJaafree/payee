@@ -24,6 +24,7 @@ contract DeployFactory is Script {
         console.log("PayeeFactory         ", address(factory));
         console.log("vault implementation ", factory.vaultImplementation());
         console.log("PayeeVaultResolver   ", address(resolver));
+        console.log("vault init code hash ", vm.toString(factory.vaultInitCodeHash()));
         console.log("DNSSEC oracle        ", address(factory.oracle()));
         console.log("window (s)           ", window);
         console.log("withdraw delay (s)   ", withdrawDelay);

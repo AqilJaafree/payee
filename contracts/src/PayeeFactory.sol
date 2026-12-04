@@ -104,6 +104,12 @@ contract PayeeFactory {
         return addressOfHash(keccak256(bytes(host)));
     }
 
+    /// @notice VFY-1. With the factory address, this is all an off-chain client needs to derive any vault
+    /// address without a chain read: `CREATE2(factory, hostHash, vaultInitCodeHash)`.
+    function vaultInitCodeHash() external view returns (bytes32) {
+        return LibClone.initCodeHash(vaultImplementation);
+    }
+
     function addressOfHash(bytes32 hostHash) public view returns (address) {
         return LibClone.predictDeterministicAddress(vaultImplementation, hostHash, address(this));
     }

@@ -1,0 +1,26 @@
+{
+  "comment": "Inputs for the shared test vectors (PRD 6.4, FAC-1). `expected` is the normalised host, or null if it must be rejected. Generate vectors.json with: cd contracts && forge script script/Vectors.s.sol",
+  "hosts": [
+    { "input": "example.com", "expected": "example.com" },
+    { "input": "api.weather.xyz", "expected": "api.weather.xyz" },
+    { "input": "weather.xyz", "expected": "weather.xyz" },
+    { "input": "https://API.Weather.XYZ/forecast?city=kl#now", "expected": "api.weather.xyz" },
+    { "input": "https://user:pass@shop.example.co.uk:8443/a/b", "expected": "shop.example.co.uk" },
+    { "input": "http://example.com.", "expected": "example.com" },
+    { "input": "EXAMPLE.COM", "expected": "example.com" },
+    { "input": "https://bücher.de/", "expected": "xn--bcher-kva.de" },
+    { "input": "xn--bcher-kva.de", "expected": "xn--bcher-kva.de" },
+    { "input": "https://例え.テスト", "expected": "xn--r8jz45g.xn--zckzah" },
+    { "input": "a-b.c-d.example", "expected": "a-b.c-d.example" },
+    { "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com", "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com" },
+    { "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com", "expected": null },
+    { "input": "localhost", "expected": null },
+    { "input": "http://192.168.0.1/", "expected": null },
+    { "input": "https://[::1]:8080/", "expected": null },
+    { "input": "8.8.8.8", "expected": null },
+    { "input": "*.example.com", "expected": null },
+    { "input": "a_b.example.com", "expected": null },
+    { "input": "", "expected": null },
+    { "input": "mailto:someone@example.com", "expected": null }
+  ]
+}
