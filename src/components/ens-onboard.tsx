@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { checkWalletName, suggestWalletNames, VAULT_PARENT, WALLET_PARENT, type Availability } from "@/lib/ens-names";
 
@@ -50,7 +51,7 @@ const MODES: Record<
     submit: "Create wallet",
     preview: (v) => `${v || "yourname"}.${WALLET_PARENT}`,
     idleHint: "Checks every payTo against the domain’s vault before it signs.",
-    doneHint: "Wallet creation is coming soon.",
+    doneHint: "Opening your wallet…",
     normalize: (raw) => raw.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 32),
     validate: (v) => {
       if (!v) return null;
@@ -70,6 +71,7 @@ export function EnsOnboard() {
   const hintId = useId();
   const [mode, setMode] = useState<Mode>("vault");
   const [values, setValues] = useState<Record<Mode, string>>({ vault: "", wallet: "" });
+  const router = useRouter();
   const [submitted, setSubmitted] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
 
@@ -103,7 +105,9 @@ export function EnsOnboard() {
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (canSubmit) setSubmitted(cfg.preview(value));
+    if (!canSubmit) return;
+    if (mode === "wallet") router.push(`/dashboard?name=${encodeURIComponent(value)}`);
+    else setSubmitted(cfg.preview(value));
   };
 
   return (

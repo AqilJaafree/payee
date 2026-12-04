@@ -20,24 +20,22 @@ export const RESERVED_WALLET_NAMES = new Set([
 export type Availability = "available" | "taken" | "reserved";
 
 /**
- * Placeholder until the wallet registry is live: only reserved names are refused,
- * plus a few demo names so the "taken" state can be seen. Replace with an on-chain
- * owner lookup of `<name>.wallet.payee.eth`; the registrar must also enforce
- * uniqueness itself, since a UI check can race.
+ * Availability of `<name>.wallet.payee.eth`. Reads `PayeeAccountFactory.available` when wallets are
+ * deployed (NEXT_PUBLIC_ACCOUNT_FACTORY); before that, only reserved names are refused. The factory
+ * enforces uniqueness on creation itself, so this check is advisory: two people can pass it at once.
  */
-const DEMO_TAKEN = new Set(["alice", "bob", "agent", "satoshi"]);
-
 export async function checkWalletName(name: string): Promise<Availability> {
-  await new Promise((r) => setTimeout(r, 350));
   if (RESERVED_WALLET_NAMES.has(name)) return "reserved";
-  if (DEMO_TAKEN.has(name)) return "taken";
-  return "available";
+  const { accountFactory } = await import("./wallet/chain");
+  if (!accountFactory) return "available";
+  const { wallet } = await import("./wallet/actions");
+  return (await wallet.available(name)) ? "available" : "taken";
 }
 
 /** Nearby free names to offer when the one asked for is taken. */
 export function suggestWalletNames(name: string): string[] {
   const base = name.replace(/-?\d+$/, "").slice(0, 28) || "user";
   return [`${base}-agent`, `${base}${Math.floor(10 + Math.random() * 89)}`, `${base}-pay`].filter(
-    (n) => !RESERVED_WALLET_NAMES.has(n) && !DEMO_TAKEN.has(n),
+    (n) => !RESERVED_WALLET_NAMES.has(n),
   );
 }

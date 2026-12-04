@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CheckPlayground } from "@/components/check-playground";
 import { EnsOnboard } from "@/components/ens-onboard";
 import { HeroField } from "@/components/hero-field";
@@ -26,6 +27,7 @@ export default function Home() {
             <a href="#how">How it works</a>
             <a href="#principles">Principles</a>
             <a href="#limits">Limits</a>
+            <Link className="nav-app" href="/dashboard">Open wallet →</Link>
             <ThemeToggle />
           </nav>
         </div>
