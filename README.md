@@ -1,0 +1,157 @@
+# Payee
+
+**The domain is the payee.**
+
+Payee lets an AI agent pay a website without trusting the website to say where the money goes. The payment address is computed from the domain the agent chose to call, so there is no published address for an attacker to replace.
+
+We're building this at ETHGlobal Agentic Markets (Dec 3–10, 2026; hacking Dec 4–7). This document explains the idea, how it works between agents (tested end to end with the official x402 libraries), the demo, and the limits we know about. Feedback is welcome; the questions we most want answered are at the end.
+
+---
+
+## The problem
+
+AI agents are starting to pay for things on their own: APIs, data, inference, other agents' services. The emerging standard for this is **x402**. An agent calls an API, the server answers "402 Payment Required: send $0.01 to address 0xABC", and the agent pays.
+
+The agent pays whatever address the server gives it. Nothing ties that address to the business behind the website.
+
+**A redirect is enough to steal agent payments today.** We tested the official x402 client: when a seller's site redirects to another domain, the agent follows the redirect and pays whoever answers at the end. An attacker who can add one redirect to the seller's site gets paid.
+
+A full takeover works the same way: the attacker changes one line and every agent that calls the site pays them. This isn't hypothetical:
+
+- In July 2024, attackers hijacked the domains of several well-known crypto sites through a domain registrar and pointed them at their own servers.
+- Hijacked servers, compromised deploys and malicious proxies are routine.
+- With humans, someone might notice the address looks wrong. An agent paying a thousand APIs a day never will.
+
+As agents handle more money, "pay whatever the server says" becomes the biggest single point of failure in agent payments.
+
+## Why existing answers aren't enough
+
+Most of today's defences **store the right address somewhere, look it up, and compare.** That could be an allowlist, an on-chain agent registry, a naming-service profile, or a DNS record the seller publishes. A draft Ethereum standard goes further and ties the address to an agent's on-chain identity through a signed binding.
+
+That helps, but:
+
+- Every seller has to register or publish something before anyone can check them.
+- Whoever controls the record controls the money. With an address published in DNS, whoever controls the domain's DNS at the moment of payment gets paid, at once.
+- Every payment depends on the lookup working.
+
+## Our insight
+
+Don't store the right address anywhere. **Compute it from the domain.**
+
+```
+payment address = f(domain name)
+```
+
+Using a standard Ethereum feature (CREATE2), we derive a smart-contract "vault" address from the domain name. `api.weather.xyz` has exactly one Payee address, the same for everyone, on every chain we deploy to. No signup creates it: every domain on the internet already has one.
+
+None of the building blocks is new: addresses derived in advance, addresses tied to an identity (like wallets tied to an email address), DNS proofs on-chain, time-locks. What's new is putting them together so **the domain itself is the payee** for agent payments.
+
+**Why one address per domain, and not one registry with one shared escrow?** Because of what x402 payments look like. The payment request names a bare address, and the USDC transfer the agent signs carries no memo. A single shared escrow couldn't tell which domain a payment was for. So each domain needs its own address, and computing it from the name, with nothing stored, is what gives both the offline check and payment before the domain joins.
+
+## How it works
+
+**1. Honest payments need zero lookups.**
+The agent takes the domain from the URL _it_ chose to call, computes the address, and pays only if the server asked for that address. No registry, no API call, no blockchain read.
+
+**2. A mismatch is refused.**
+A hijacked server can return any address it likes, but it can't make a different address match. The agent refuses. To tell a hijack apart from a seller who simply hasn't adopted Payee, the agent makes one public read that the website can't forge, or none at all if it refuses every seller not on Payee.
+
+**3. Money waits for the real owner.**
+Funds sent to a domain's address sit in its vault until the domain owner claims them. To claim, the owner publishes a DNS record and submits a cryptographic proof of it (DNSSEC) to a smart contract. No company, including us, approves claims.
+
+**4. Ownership follows the domain, over time.**
+Changing a vault's owner opens a public challenge window of at least 14 days, longer on domain endings whose DNS signatures last longer (about 36 days for `.uk`). A real owner whose domain was briefly hijacked wins it back with a fresher proof once they recover the domain. A genuine domain sale goes through, because the old owner can no longer produce new proofs.
+
+Compare this with publishing the address in a DNS record: there, a hijack pays out instantly. With a claimed Payee vault, a hijack has to last weeks, in public, and the owner can contest it. (A domain nobody has claimed yet has no owner to contest for it, and a long enough hijack still wins; see the limits below.)
+
+**5. Wallets can pay a domain by name.**
+Through ENS (Ethereum's naming system), `api.weather.xyz.payee.eth` resolves to the domain's payment address for every domain, with nothing registered. Wallets that support the new version of ENS can pay a domain by name with no plugin. MetaMask's browser extension does today; some wallets still only look names up on mainnet.
+
+## How it works between agents
+
+Agent A (the buyer) wants a weather forecast from Agent B (the seller), which charges over x402.
+
+1. **A calls B at a URL A chose.** It comes from A's config, a marketplace listing or B's agent card: say `https://api.weather.xyz/forecast`.
+2. **B asks for payment.** It answers "payment required" with a list of ways to pay, each naming a `payTo` address. B sets that address to `payeeAddress("api.weather.xyz")`. x402 already lets a server compute `payTo` per request, so this is a one-line setting.
+3. **A checks before signing anything.** A computes the address from the host it called, and keeps only payment options that name it. If none are left, A refuses. A never takes the domain from anything the server says, including the server's own description of the resource.
+4. **A pays.** A signs a USDC transfer to the vault address, and B's payment service puts it on-chain. The vault doesn't have to exist yet.
+5. **B gets the money.** B's owner claims the vault once, then withdraws whenever they like. An agent that resells (B paying Agent C for raw data) withdraws its earnings to the wallet it spends from.
+
+**The check belongs with whoever signs: the buyer's agent or its wallet.** It can't live in the payment service that settles payments. In a hijack, the attacker runs the server and picks its own payment service, and anyone holding a signed transfer can submit it on-chain. Only the signer can stop it.
+
+**Other ways agents talk:**
+
+- **Agent-to-agent messaging (A2A):** the payment request arrives inside a task message instead of an HTTP response. The host is the agent endpoint A sends messages to. If B's agent card lives on one domain but points to an endpoint on another, A treats it as a redirect to a different domain and refuses.
+- **Tool servers (MCP):** for a remote tool server, the host is the server URL A was configured with. A local tool server running on A's own machine has no domain, so Payee doesn't apply. A gateway that resells many sellers' tools gets paid as itself.
+- **Payment types:** this works for x402's fixed-price and pay-up-to-a-limit payments, which name a recipient address. A payment network that settles for the merchant off-chain names no address, so Payee doesn't apply.
+
+**What we ran (Dec 4).** We used the official x402 libraries (version 2) on a local copy of the Sepolia test network with real test USDC. One seller ran on `api.weather.example`. Our payment service ran on the same machine. Two buying agents called the same URL: one standard, one with the Payee check.
+
+| Case                                                                                                                | Standard agent        | Payee agent                                             |
+| ------------------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------- |
+| Honest seller asks to be paid at its domain's vault                                                                 | Pays                  | Pays; the vault got the money with no contract deployed |
+| Attacker takes over the server and asks for its own address                                                         | **Pays the attacker** | Refuses (`PAYTO_MISMATCH`)                              |
+| Attacker asks to be paid at the vault of a domain it owns, and names that domain in its description of the resource | —                     | Refuses: the domain comes from the URL A called         |
+| The seller's domain redirects to the attacker's domain, which asks for its own vault                                | **Pays the attacker** | Refuses (`REDIRECT_HOST_CHANGED`)                       |
+
+**What we learned:**
+
+- **Standard x402 clients follow redirects and pay whoever answers at the end.** A hijacker who can only add a redirect gets paid. Payee refuses when the domain changes. We plan to report this privately to the x402 maintainers before demoing it.
+- **The obvious place for the check is the wrong place.** The client library's built-in "payment required" hook only sees the address after redirects, so a check written there would pass the redirect attack. Ours wraps the network call underneath the client, where the URL the agent asked for is still known. Nothing in x402 had to change.
+- **Paying an address with no contract deployed works.** The payment service only checks that the signed recipient equals the requested address.
+
+## Demo (3 minutes)
+
+**The domain is the payee.**
+
+1. You type your own domain. Its payment address appears instantly, computed in the browser. MetaMask sends to `yourdomain.com.payee.eth`. Nothing was registered.
+2. Our buyer agent has a small budget and three weather sellers to choose from, all on domains we own. It tries the cheapest first.
+3. The cheapest seller's site redirects to an attacker's domain. A standard agent pays the attacker. Ours refuses, and its own log says why: "refused: REDIRECT_HOST_CHANGED, switching seller". The next seller doesn't use Payee, and the log says exactly that ("not using Payee", not "fraud") before skipping it. The third is paid straight into its domain's vault, which doesn't exist as a contract yet. Every decision is a hash and a comparison, never the language model.
+
+**Money that was already waiting.** 4. A second domain that never signed up already holds a payment. Its owner claims it live with a DNS proof and withdraws. The challenge window in the demo is a few minutes so you can watch it run; the real design is 14 days or more.
+
+**Where it leads:** because every domain already has an address, agents could pay any site, even one that never set up payments.
+
+## Who it's for
+
+- **Agent builders:** their agents stop paying hijackers, with zero lookups on honest payments.
+- **API sellers:** buyers can trust their address with no registration, and funds can arrive before they've set anything up.
+- **Agent wallets and agent frameworks:** the services that sign payments for many agents can enforce one rule for all of them. They are the only place the rule can be enforced.
+
+**How adoption starts, honestly:** nobody is protected until sellers adopt. Until then a mismatch means "this seller isn't using Payee", not proof of fraud, and our agent says so. Adopting is one setting for an x402 seller, but that alone won't make it happen. What would: agent wallets and frameworks refusing non-Payee addresses on routes they already allowlist, and sellers who want to be paid by their domain name in any wallet.
+
+## Business model
+
+We think of this as a public good with paid conveniences around it. The check is free, open source and offline; a security standard only works if nobody has to pay or trust a company to use it. Revenue would come from claim relays (we build the proof and pay the gas), hosted status APIs, monitoring for marketplaces, and alerts when someone challenges a domain you own: a challenge only protects an owner who notices it. Long term, the rule belongs in the x402 standard, agent frameworks and wallets; a startup can ship the reference implementation.
+
+## What we're honest about
+
+- **Sellers have to adopt it.** Until a seller uses its Payee address, a mismatch only means "not using Payee". Buyers choose whether to refuse or warn.
+- **Claims need DNSSEC.** Many domains don't have it on yet (it's one click on Cloudflare). Domains without it can't claim yet.
+- **Long hijacks still win.** An attacker who holds a domain's DNS for longer than the challenge window (14 days on `.com`) can take the vault. Most real hijacks are fixed within days.
+- **Someone has to be watching.** A challenge only helps if the owner, or a monitor working for them, notices it within the window. If an attacker takes over the account at the DNS provider, the contract has less to go on when ordering proofs, and security rests on the owner recovering the account and defending in time.
+- **The demo's window is not the real one.** The hackathon contract uses a short fixed window so we can show it running. The full design (window scaled per domain ending, guardian extension, handover) is written down, not built.
+- **DNS timestamps are coarse.** Top-level domains re-sign their records anywhere from every few hours to every few weeks, which makes windows longer on some TLDs.
+- **A first claim can't be defended.** If nobody has claimed a domain yet, there's no owner to defend it; only a fresher competing proof can replace a pending claim.
+- **Shared platforms are excluded.** On `*.vercel.app` and similar, the platform controls DNS and could claim every tenant's vault, so we refuse those hosts.
+- **Claims are per chain.** The address is the same on every chain, but owning it on one chain says nothing about another.
+- **Unclaimed money stays put.** Funds sent to a domain that never claims stay in its vault forever, and anyone can send unwanted funds to any domain's vault.
+- **Sellers are paid into a vault, not their own wallet.** It's non-custodial, but it's a change for them, and an agent that resells has to withdraw before it can spend.
+- **Payee checks the domain you chose, not whether you chose well.** An agent that calls a lookalike domain pays that domain's vault. Picking the right seller is still discovery's job.
+- **No domain, no Payee.** Local tool servers and payment networks that name no address are outside it. Gateways that resell other sellers' tools get paid as themselves.
+- **Only the signer can enforce it.** The payment service that settles a payment can't protect buyers from a hijack, because the attacker chooses the service.
+
+## Questions we'd like feedback on
+
+1. Does "your domain already has an address" land in the first minute, without anyone explaining CREATE2?
+2. Is "with a DNS record a hijack pays out instantly; with a claimed vault it has to last weeks, in public, and the owner can contest it" a convincing answer to "why not just publish the address in DNS"?
+3. Is "x402 names a bare address and the transfer carries no memo" enough to answer "why not one registry and one shared escrow"?
+4. Does a buyer with a budget, choosing among three sellers and logging its refusals, read as an agent product, or still as payments infrastructure?
+5. Which agent wallet or framework could plausibly enforce this first, and on which routes?
+6. We plan to report the redirect behaviour to the x402 maintainers privately before showing it. Anything else we should do before demoing a weakness in someone else's library?
+7. Closest relatives we name: payee checkers that demo the same refusal, the DNS payout-record draft, the agent-identity binding draft, wallets tied to an email address, and funding tools that hold money for a code repository until its owner claims it. Are we missing one a judge will raise?
+8. If you were a judge, what is the one question that would sink this?
+
+---
+
+_Built during ETHGlobal Agentic Markets 2026. Open source (MIT)._
