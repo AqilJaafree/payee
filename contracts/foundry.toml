@@ -1,0 +1,12 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+solc = "0.8.31"
+evm_version = "osaka" # Fusaka: P256VERIFY precompile at 0x100 (EIP-7951), live on Sepolia
+optimizer = true
+optimizer_runs = 10000
+remappings = ["solady/=lib/solady/src/", "forge-std/=lib/forge-std/src/"]
+
+[fmt]
+line_length = 110
