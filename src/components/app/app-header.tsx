@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ThemeToggle } from "../theme-toggle";
 
 const LINKS = [
+  { href: "/vault", label: "Vaults" },
   { href: "/dashboard", label: "Wallet" },
   { href: "/recover", label: "Recover" },
   { href: "/admin", label: "Admin" },

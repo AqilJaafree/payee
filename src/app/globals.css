@@ -638,3 +638,26 @@ h1 > span { color: var(--cyan); }
 .app-check { display: flex; gap: 0.5rem; align-items: center; font-size: 0.85rem; }
 .button.app-danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 .button.app-danger:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Vaults (/vault) */
+.app-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 640px) { .app-grid-2 { grid-template-columns: 1fr; } }
+@media (max-width: 440px) {
+  .app-nav a { padding: 10px 3px; letter-spacing: 0.04em; }
+  .site-header:has(.app-nav) .wordmark { font-size: 0; gap: 0; }
+  .site-header:has(.app-nav) .wordmark .pixel-mark { font-size: 20px; }
+}
+.app-lookup { display: grid; gap: 10px; margin-bottom: 32px; max-width: 640px; }
+.app-lookup-row { flex-wrap: nowrap; margin: 0; }
+.app-lookup-row .app-input { flex: 1; min-width: 0; }
+.app-steps { margin: 0; padding-left: 18px; display: grid; gap: 18px; font-size: 14px; line-height: 1.55; }
+.app-steps > li { display: grid; gap: 10px; justify-items: start; }
+.app-steps > li > .app-link, .app-steps > li > .app-form { width: 100%; }
+.app-link code { overflow-wrap: anywhere; }
+.app-proof { display: grid; gap: 6px; width: 100%; }
+.app-proof code { margin-right: 6px; overflow-wrap: anywhere; }
+.app-amount-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 8px; }
+@media (max-width: 760px) {
+  .app-amount-row { grid-template-columns: 1fr; }
+  .app-lookup-row { flex-wrap: wrap; }
+}
