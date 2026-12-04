@@ -1,0 +1,26 @@
+{
+  "name": "@payee/verify",
+  "version": "0.1.0",
+  "description": "The Payee check: is this x402 payTo the payment address of the host I asked? Pure, no keys, no payments.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "viem": "2.58.10"
+  }
+}
