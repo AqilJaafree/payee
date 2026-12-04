@@ -345,8 +345,25 @@ h1 > span { color: var(--cyan); }
 .vault-try-note { font: 11px var(--mono); letter-spacing: 0.06em; color: #154a61; text-transform: uppercase; user-select: none; }
 .vault-copy .fine-print { font-size: 14px; line-height: 1.65; color: #133f54; max-width: 500px; margin: 0; }
 
+/* ---------- Truth ---------- */
+.truth-section { position: relative; isolation: isolate; overflow: hidden; padding-top: 100px; padding-bottom: 104px; }
+.truth-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); }
+.truth-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; padding-top: 56px; }
+.truth-grid h2 { font-size: clamp(42px, 5vw, 64px); }
+.truth-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.truth-cards article { display: flex; flex-direction: column; padding: 16px 18px 18px; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 88%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); transition: border-color 0.2s, transform 0.2s; }
+.truth-cards article:hover { border-color: color-mix(in srgb, var(--cyan) 55%, transparent); transform: translateY(-2px); }
+.card-ascii { min-width: 0; margin-top: auto; padding: 12px; min-height: 86px; display: grid; gap: 3px; align-content: start; border: 1px dashed var(--line); background: var(--surface); font: 12px/1.5 var(--mono); color: var(--paper); white-space: pre; overflow: hidden; }
+.truth-cards p { margin-bottom: 18px !important; }
+.ascii-toggle { justify-self: start; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.ascii-toggle:hover .a-knob { color: var(--cyan); }
+.a-on { color: var(--cyan); font-weight: 700; } .a-off { color: var(--text-3); } .a-knob { color: var(--paper); }
+.a-dim { color: var(--text-3); } .a-good { color: var(--good); } .a-bad { color: var(--bad); } .a-warn { color: #d99a1c; } .a-bar { color: var(--bad); }
+.card-mark { font: 16px var(--mono); color: var(--cyan); }
+.truth-cards h3 { font-size: 18px; font-weight: 600; margin: 18px 0 10px; }
+.truth-cards p { font-size: 15px; line-height: 1.65; color: var(--text-2); margin: 0; }
+
 /* ---------- Legacy sections (pending redesign) ---------- */
-.truth-section{padding-top:99px;padding-bottom:104px}.truth-grid{display:grid;grid-template-columns:.75fr 1.25fr;gap:10%;padding-top:56px}.truth-grid h2{font-size:clamp(43px,5vw,64px)}.truth-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:19px}.truth-cards article{padding-top:15px;border-top:1px solid var(--line)}.card-mark{font:16px var(--mono);color:var(--cyan)}.truth-cards h3{font-size:14px;font-weight:600;margin:20px 0 9px}.truth-cards p{font-size:11px;line-height:1.8;color:#8ca1b0;margin:0}
 .site-footer{background:#050d15;border-top:1px solid var(--line)}.footer-main{min-height:170px;display:flex;align-items:center;justify-content:space-between;gap:30px}.footer-main p{font-size:14px;line-height:1.8;color:#879baa}.footer-main p strong{color:#f1f5f7;font-weight:500}.footer-top{font-size:8px;color:#90a3b1}.footer-top:hover{color:var(--cyan)}.footer-meta{min-height:48px;border-top:1px solid rgba(160,194,214,.12);display:flex;align-items:center;justify-content:space-between;color:#667c8d;font-size:8px}.footer-meta b{color:var(--cyan);font-size:12px;margin-left:5px}
 
 /* ---------- Responsive ---------- */
@@ -365,6 +382,7 @@ h1 > span { color: var(--cyan); }
   .trace-intro h2 br { display: none; }
   .trace-intro > p { max-width: 520px; }
   .vault-grid { grid-template-columns: 1fr; gap: 36px; }
+  .truth-grid { grid-template-columns: 1fr; gap: 38px; }
 }
 
 @media (max-width: 640px) {
@@ -418,6 +436,8 @@ h1 > span { color: var(--cyan); }
   .vault-flow li { flex-direction: column; align-items: flex-start; gap: 6px; }
   .vault-flow .flow-arrow { transform: rotate(90deg); }
   .vault-section { padding-bottom: 190px; }
+  .truth-grid { padding-top: 36px; }
+  .truth-cards { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

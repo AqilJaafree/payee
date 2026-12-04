@@ -3,6 +3,7 @@ import { EnsOnboard } from "@/components/ens-onboard";
 import { HeroField } from "@/components/hero-field";
 import { PixelTakeover } from "@/components/pixel-takeover";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { TruthSection } from "@/components/truth-section";
 import { TraceTerminal } from "@/components/trace-terminal";
 import { VaultSection } from "@/components/vault-section";
 
@@ -106,10 +107,7 @@ export default function Home() {
 
         <VaultSection />
 
-        <section className="truth-section wrap">
-          <div className="section-kicker"><span>05 / BUILT ON CLEAR RULES</span><span>LIMITS ARE PART OF THE DESIGN</span></div>
-          <div className="truth-grid"><h2>Security is a<br />policy choice.</h2><div className="truth-cards"><article><span className="card-mark">+</span><h3>Adoption matters</h3><p>A mismatch means a seller is not using Payee. It is not proof of fraud. Buyers decide whether to warn or refuse.</p></article><article><span className="card-mark">+</span><h3>Domains still need care</h3><p>A long enough DNS hijack can outlast the challenge window. Owners or monitors need to watch and respond.</p></article><article><span className="card-mark">+</span><h3>Open by default</h3><p>The check is free and local. The contracts are non-custodial; no company approves who controls a claim.</p></article></div></div>
-        </section>
+        <TruthSection />
       </main>
 
       <footer className="site-footer"><div className="wrap footer-main"><a className="wordmark" href="#top"><PixelMark /> PAYEE<span className="wordmark-dot">.</span></a><p>Others check whether <code>payTo</code> was swapped.<br /><strong>With Payee, there’s no published address to replace.</strong></p><a className="footer-top" href="#top">BACK TO TOP ↑</a></div><div className="wrap footer-meta"><span>PAYEE PROTOCOL · OPEN SOURCE · MIT</span><span>ETHGLOBAL AGENTIC MARKETS / 2026</span><span>BUILT FOR THE AGENT ECONOMY <b>✳</b></span></div></footer>
