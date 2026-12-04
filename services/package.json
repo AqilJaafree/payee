@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "facilitator": "node --conditions=source demo/facilitator.ts",
     "seller": "node --conditions=source demo/seller.ts",
-    "attacker": "node --conditions=source demo/attacker.ts"
+    "attacker": "node --conditions=source demo/attacker.ts",
+    "buyer": "node --conditions=source demo/buyer.ts"
   },
   "dependencies": {
     "@ensdomains/dnsprovejs": "1.0.1",
