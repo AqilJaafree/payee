@@ -32,6 +32,8 @@ contract PayeeVault {
     bytes32 public hostHash;
     uint256 public withdrawalCount;
     mapping(uint256 => Withdrawal) public withdrawals;
+    // VLT-5. Text records per owner epoch, so a new owner starts with none of the old owner's records.
+    mapping(uint64 => mapping(string => string)) internal _texts;
 
     error AlreadyInitialized();
     error NotFactory();
@@ -47,6 +49,7 @@ contract PayeeVault {
     );
     event WithdrawCancelled(uint256 indexed id, address indexed by);
     event WithdrawExecuted(uint256 indexed id);
+    event TextChanged(string indexed indexedKey, string key, string value);
 
     constructor(uint256 withdrawDelay_) {
         factory = msg.sender;
@@ -98,6 +101,20 @@ contract PayeeVault {
         if (w.token == address(0)) SafeTransferLib.safeTransferETH(w.to, w.amount);
         else SafeTransferLib.safeTransfer(w.token, w.to, w.amount);
         emit WithdrawExecuted(id);
+    }
+
+    /// @notice VLT-5. The owner publishes a text record for the resolver (ENSIP-25 agent link, `avatar`, …).
+    /// Not time-locked: records don't move funds.
+    function setText(string calldata key, string calldata value) external {
+        address o = owner();
+        if (msg.sender != o || o == address(0)) revert NotOwner();
+        _texts[IPayeeOwnership(factory).ownerEpoch(hostHash)][key] = value;
+        emit TextChanged(key, key, value);
+    }
+
+    /// @notice The current owner's text record `key` ("" if unset).
+    function text(string calldata key) external view returns (string memory) {
+        return _texts[IPayeeOwnership(factory).ownerEpoch(hostHash)][key];
     }
 
     function _pending(uint256 id) internal view returns (Withdrawal storage w) {
