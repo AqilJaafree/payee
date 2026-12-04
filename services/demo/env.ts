@@ -12,9 +12,9 @@ import { payeeAddress, type PayeeConfig } from "../../packages/fetch/src/index.t
 export const RPC_URL = process.env.RPC_URL ?? "http://127.0.0.1:8546";
 export const CHAIN_ID = Number(process.env.CHAIN_ID ?? 11155111);
 export const NETWORK = `eip155:${CHAIN_ID}`;
-export const FACTORY = getAddress(process.env.VAULT_FACTORY ?? "0x41F503687Ae4142EA5B89104E739f3110813e0ce");
+export const FACTORY = getAddress(process.env.VAULT_FACTORY ?? "0xec9E37B1Fc22C3472593d443141621B6343Fb4e7");
 export const VAULT_INIT_CODE_HASH = (process.env.VAULT_INIT_CODE_HASH ??
-  "0x7ef8c6e2b4ea90d572fea61ab0e4afba6976c586256e9486bea4eb0e3797f8d0") as Hex;
+  "0x7574370b67178bdc7497e70fc2669e1ba855392908558674206e076fafcff718") as Hex;
 export const USDC = getAddress(process.env.USDC ?? "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238");
 /** EIP-712 domain of the token, for `transferWithAuthorization` (Sepolia USDC: "USDC", "2"). */
 export const USDC_DOMAIN = { name: process.env.USDC_NAME ?? "USDC", version: process.env.USDC_VERSION ?? "2" };
