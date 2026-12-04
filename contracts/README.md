@@ -33,6 +33,66 @@ Foundry, Solady, Solidity 0.8.31, `evm_version = osaka` (P256VERIFY precompile a
 
 **Not built (spec only).** The full window rule `max(14 days, V + 1 day)` and replacing a claim with a fresher one; guardian `extend` and `setGuardian` during a window; `handOver`.
 
+## Without the app
+
+Everything `/vault` does is a plain contract call; the app holds no keys and adds no rules. With Foundry's `cast` (`--account` is a keystore from `cast wallet import`; any signer works):
+
+```sh
+R=https://ethereum-sepolia-rpc.publicnode.com
+F=0x…                                   # PayeeFactory (NEXT_PUBLIC_VAULT_FACTORY)
+USDC=0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238
+H=api.example.com                       # lowercase ASCII, punycode for IDNs
+HASH=$(cast keccak "$H")
+V=$(cast call $F "addressOf(string)(address)" $H --rpc-url $R)
+```
+
+**Look up.** The address is known before anything happens; anyone can pay it.
+
+```sh
+echo $V
+cast call $F "status(bytes32)(uint8,address,uint64)" $HASH --rpc-url $R   # 0 unclaimed · 1 claim pending · 2 claimed · 3 change pending; challenger; window end
+cast call $F "ownerOf(bytes32)(address)" $HASH --rpc-url $R
+cast balance $V --ether --rpc-url $R
+cast call $USDC "balanceOf(address)(uint256)" $V --rpc-url $R
+cast code $V --rpc-url $R                                                  # 0x until someone deploys it
+cast resolve-name $H.vault.payee.eth --rpc-url $R                          # same address, through ENS
+```
+
+**Claim.** Publish `_payee.$H TXT "payee=<your address>"` on the DNSSEC-signed domain, then record a proof and open the claim from that address:
+
+```sh
+(cd ../services && npm run proof -- $H)
+proof() { jq -r '"[" + ([.proof[] | "(" + .rrset + "," + .sig + ")"] | join(",")) + "]"' "$(ls -t ../services/proofs/$H/*.json | head -1)"; }
+cast send $F "claim(string,(bytes,bytes)[],address)" $H "$(proof)" 0x0000000000000000000000000000000000000000 --account me --rpc-url $R
+cast call $F "challengeOf(bytes32)((address,address,uint64,uint64))" $HASH --rpc-url $R   # challenger, guardian, freshness, end
+```
+
+Pass a guardian instead of the zero address to let it cancel withdrawals. After `end`, record a new proof (the DS signature must postdate `end − V`; it usually does by then) and finalise. Anyone can send it:
+
+```sh
+(cd ../services && npm run proof -- $H)
+cast send $F "finalizeClaim(string,(bytes,bytes)[])" $H "$(proof)" --account me --rpc-url $R
+```
+
+**Defend.** If someone else opens a claim on your host, any fresher proof that still names you cancels it. Anyone can send it, within the window:
+
+```sh
+(cd ../services && npm run proof -- $H)
+cast send $F "defend(string,(bytes,bytes)[])" $H "$(proof)" --account me --rpc-url $R
+```
+
+**Own.** Withdrawals wait `WITHDRAW_DELAY`; the owner or guardian can cancel until then; anyone can execute after. Token `0x0…0` is ETH.
+
+```sh
+cast send $F "deploy(bytes32)" $HASH --account me --rpc-url $R                          # if `cast code` was 0x; finalizeClaim does it too
+cast send $V "requestWithdraw(address,address,uint256)" $USDC <to> 1000000 --account me --rpc-url $R   # 1 USDC
+cast call $V "withdrawals(uint256)(address,address,uint256,uint64,uint64,bool)" 0 --rpc-url $R      # token, to, amount, executeAt, epoch, done
+cast send $V "cancelWithdraw(uint256)" 0 --account me --rpc-url $R
+cast send $V "executeWithdraw(uint256)" 0 --account me --rpc-url $R
+cast send $V "setText(string,string)" url https://$H --account me --rpc-url $R          # shows on $H.vault.payee.eth
+cast call $V "text(string)(string)" url --rpc-url $R
+```
+
 ## Test
 
 ```sh
