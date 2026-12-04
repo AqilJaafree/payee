@@ -8,7 +8,9 @@
     "keys": "tsx scripts/gen-keys.ts",
     "proof": "tsx scripts/record-proof.ts",
     "typecheck": "tsc --noEmit",
-    "facilitator": "node --conditions=source demo/facilitator.ts"
+    "facilitator": "node --conditions=source demo/facilitator.ts",
+    "seller": "node --conditions=source demo/seller.ts",
+    "attacker": "node --conditions=source demo/attacker.ts"
   },
   "dependencies": {
     "@ensdomains/dnsprovejs": "1.0.1",
