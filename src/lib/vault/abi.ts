@@ -44,12 +44,21 @@ export const payeeVaultAbi = parseAbi([
   "function executeWithdraw(uint256 id)",
   "function setText(string key, string value)",
   "function text(string key) view returns (string)",
+  "function approveAgentWallet(address registry, uint256 agentId, uint256 deadline) returns (bytes32)",
   "error NotOwner()",
+  "error BadDeadline()",
   "error NotOwnerOrGuardian()",
   "error UnknownWithdrawal()",
   "error AlreadyDone()",
   "error TooEarly(uint64 executeAt)",
   "error OwnerChanged()",
+]);
+
+/** ERC-8004 IdentityRegistry (v2.0.0): the agent wallet link. */
+export const identityRegistryAbi = parseAbi([
+  "function ownerOf(uint256 agentId) view returns (address)",
+  "function getAgentWallet(uint256 agentId) view returns (address)",
+  "function setAgentWallet(uint256 agentId, address newWallet, uint256 deadline, bytes signature)",
 ]);
 
 /** Plain words for the contracts' errors. */
@@ -74,6 +83,7 @@ export const ERROR_TEXT: Record<string, string> = {
   UnknownWithdrawal: "No such withdrawal.",
   AlreadyDone: "That withdrawal was already executed or cancelled.",
   TooEarly: "The withdrawal delay hasn't passed yet.",
+  BadDeadline: "The agent link deadline must be within the next 5 minutes.",
   OwnerChanged: "The host changed owner since this withdrawal was requested, so it can't execute.",
 };
 
