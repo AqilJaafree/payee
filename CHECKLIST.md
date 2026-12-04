@@ -133,31 +133,31 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 
 ### 3.3 Claim app (Next.js) [M]
 
-- [ ] APP-1 Lookup: host → address (in browser), balance, status, ENS name, explorer links
-- [ ] APP-2 Claim: show the TXT record, build the DNSSEC proof in the browser (`@ensdomains/dnsprovejs` over DoH), submit `claim`, countdown, `finalizeClaim`
-- [ ] APP-3 Owner tools: request/cancel/execute withdrawals, defend; ERC-8004 link (batched within 5 min); text records [C]
-- [ ] APP-4 README documents doing everything directly against the contracts
+- [x] APP-1 Lookup: host → address (in browser), balance, status, ENS name, explorer links (`/vault`; checked on a Sepolia fork)
+- [ ] APP-2 Claim: show the TXT record, build the DNSSEC proof in the browser (`@ensdomains/dnsprovejs` over DoH), submit `claim`, countdown, `finalizeClaim` (built; DoH runs in the browser; a full claim needs a team domain with the TXT record)
+- [ ] APP-3 Owner tools: request/cancel/execute withdrawals, defend; ERC-8004 link (batched within 5 min); text records [C] (all built except the ERC-8004 link, which waits on VLT-4)
+- [x] APP-4 README documents doing everything directly against the contracts (`contracts/README.md`, Without the app; commands checked on a fork)
 - [x] Landing page with layout for vault lookup and wallet names (UI only, mocked availability)
-- [ ] Wallet names: replace the mocked `checkWalletName` with an on-chain registrar read; wire up registration [S]
-- [ ] Replace illustrative addresses on the landing page with real `payeeAddress` once constants exist
+- [x] Wallet names: replace the mocked `checkWalletName` with an on-chain registrar read; wire up registration [S] (`PayeeAccountFactory.available`; `/dashboard` registers; the landing form opens `/vault` or `/dashboard`)
+- [x] Replace illustrative addresses on the landing page with real `payeeAddress` once constants exist (real once `NEXT_PUBLIC_VAULT_FACTORY` and `NEXT_PUBLIC_VAULT_INIT_CODE_HASH` are set)
 
 ### 3.4 x402 facilitator [M]
 
 - [ ] FCL-1 Self-host raid-guild `x402-facilitator-go` (backup Daydreams) on Sepolia, funded
-- [ ] FCL-2 `/supported` lists `eip155:11155111` `exact`; settle one payment to an undeployed vault
+- [ ] FCL-2 `/supported` lists `eip155:11155111` `exact`; settle one payment to an undeployed vault (done on a Sepolia fork with the FCL-4 facilitator, `npm run rehearse`; repeat on Sepolia)
 - [ ] FCL-3 [C] Mainnet via Ultravioleta DAO after one tiny real payment
-- [ ] FCL-4 Fallback ready: in-process TS `x402Facilitator` with `ExactEvmScheme`
+- [x] FCL-4 Fallback ready: in-process TS `x402Facilitator` with `ExactEvmScheme` (`services/demo/facilitator.ts`)
 
 ### 3.5 Demo actors [M]
 
-- [ ] DEMO-1 Three seller servers on team hosts with real responses; `payTo = payeeAddress(host)`; main seller claimed in advance
-- [ ] DEMO-2 Attacker server on a second team domain (team-owned domains only)
-- [ ] DEMO-3 Plain `@x402/fetch` buyer and `payeeFetch()` buyer, fresh keys
-- [ ] DEMO-4 Unclaimed team domain that receives a payment before being claimed live
-- [ ] DEMO-5 Rehearsal: low DNS TTL, buyer resolver we control, valid TLS on attacker (Caddy), fallback video
+- [ ] DEMO-1 Three seller servers on team hosts with real responses; `payTo = payeeAddress(host)`; main seller claimed in advance (`services/demo/seller.ts`; runs locally; needs the domains)
+- [ ] DEMO-2 Attacker server on a second team domain (team-owned domains only) (`services/demo/attacker.ts`; needs the domain)
+- [x] DEMO-3 Plain `@x402/fetch` buyer and `payeeFetch()` buyer, fresh keys (`services/demo/buyer.ts`)
+- [ ] DEMO-4 Unclaimed team domain that receives a payment before being claimed live (passes locally; needs the domain)
+- [ ] DEMO-5 Rehearsal: low DNS TTL, buyer resolver we control, valid TLS on attacker (Caddy), fallback video (local rehearsal passes: `npm run rehearse`)
 - [ ] DEMO-6 MetaMask extension on Sepolia sends to `<host>.vault.payee.eth` (Q4 live check)
-- [ ] DEMO-7 Seller 302s to attacker: plain buyer pays, `payeeFetch()` refuses `REDIRECT_HOST_CHANGED` (main live refusal)
-- [ ] DEMO-8 Agent buyer: USDC budget, three sellers cheapest first (redirect → `NOT_ADOPTED` skipped → paid at undeployed vault), trace lines with spend; LLM may plan [C], never decides
+- [ ] DEMO-7 Seller 302s to attacker: plain buyer pays, `payeeFetch()` refuses `REDIRECT_HOST_CHANGED` (main live refusal) (passes locally; needs the domains)
+- [x] DEMO-8 Agent buyer: USDC budget, three sellers cheapest first (redirect → `NOT_ADOPTED` skipped → paid at undeployed vault), trace lines with spend; LLM may plan [C], never decides (`services/demo/agent.ts`)
 
 ### 3.6 Event stream and live page [S]
 
