@@ -22,9 +22,13 @@
         "name": "next"
       }
     ],
+    "allowImportingTsExtensions": true,
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@payee/verify": [
+        "./packages/verify/src/index.ts"
       ]
     }
   },
