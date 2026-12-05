@@ -60,7 +60,9 @@ export async function chainEvents(): Promise<{ events: ChainEvent[]; head: bigin
   const head = await publicClient.getBlockNumber();
   if (!vaultFactory) return { events: [], head, time: new Map() };
   const fromBlock = deployBlock ?? (head > 14_400n ? head - 14_400n : 0n);
-  const logs = await publicClient.getLogs({ address: vaultFactory, events: factoryEvents as never, fromBlock, toBlock: head });
+  // toBlock "latest", not `head`: the public RPC load-balances, and the node answering getLogs can be a block
+  // behind the one that answered getBlockNumber ("block range extends beyond current head block").
+  const logs = await publicClient.getLogs({ address: vaultFactory, events: factoryEvents as never, fromBlock, toBlock: "latest" });
   const events: ChainEvent[] = [];
   const vaults = new Set<Address>();
   for (const l of logs as unknown as { eventName: string; args: Record<string, never>; blockNumber: bigint; transactionHash: Hex; logIndex: number }[]) {
@@ -87,7 +89,7 @@ export async function chainEvents(): Promise<{ events: ChainEvent[]; head: bigin
     }
   }
   if (vaults.size) {
-    const vlogs = await publicClient.getLogs({ address: [...vaults], events: vaultEvents, fromBlock, toBlock: head });
+    const vlogs = await publicClient.getLogs({ address: [...vaults], events: vaultEvents, fromBlock, toBlock: "latest" });
     for (const l of vlogs) {
       const base = { block: l.blockNumber, tx: l.transactionHash, logIndex: l.logIndex, vault: l.address };
       const a = l.args as Record<string, never>;
