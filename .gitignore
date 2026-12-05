@@ -12,3 +12,6 @@ services/.env.keys
 
 # Demo buyers record verdicts and evidence here (services/demo/verdicts.ts); runtime output
 services/verdicts/
+
+# Local Netlify folder
+.netlify
