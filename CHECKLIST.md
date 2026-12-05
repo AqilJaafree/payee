@@ -155,7 +155,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [x] DEMO-3 Plain `@x402/fetch` buyer and `payeeFetch()` buyer, fresh keys (`services/demo/buyer.ts`)
 - [ ] DEMO-4 Unclaimed team domain that receives a payment before being claimed live (passes locally; needs the domain)
 - [ ] DEMO-5 Rehearsal: low DNS TTL, buyer resolver we control, valid TLS on attacker (Caddy), fallback video (local rehearsal passes: `npm run rehearse`)
-- [x] DEMO-6 MetaMask extension on Sepolia sends to `<host>.vault.payee.eth` (Q4 live check) (Dec 5: MetaMask on Sepolia resolved `nizarsyahmi37.com.vault.payee.eth` and sent 0.001 ETH; the vault `0x1314…8c0c` holds it)
+- [x] DEMO-6 MetaMask extension on Sepolia sends to `<host>.vault.payee.eth` (Q4 live check) (Dec 5: MetaMask on Sepolia resolved `nizarsyahmi37.com.vault.payee.eth` and sent 0.001 ETH to the vault `0x1314…8c0c`, tx `0x41ac…4ebf`)
 - [ ] DEMO-7 Seller 302s to attacker: plain buyer pays, `payeeFetch()` refuses `REDIRECT_HOST_CHANGED` (main live refusal) (passes locally; needs the domains)
 - [x] DEMO-8 Agent buyer: USDC budget, three sellers cheapest first (redirect → `NOT_ADOPTED` skipped → paid at undeployed vault), trace lines with spend; LLM may plan [C], never decides (`services/demo/agent.ts`)
 
@@ -191,7 +191,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [ ] 9. Pre-claim payment withdrawn after delay; early execution fails; guardian can cancel
 - [ ] 10. `isValidSignature(<arbitrary>)` not magic; `getAgentWallet(agentId)` = seller vault (or rewritten openly) (passes locally on a fork; on Sepolia `isValidSignature(<arbitrary>)` = `0xffffffff` on the `nizarsyahmi37.com` vault, `npm run acceptance` check 10; `getAgentWallet` needs an agent linked on Sepolia)
 - [ ] 11. No owner/admin/proxy in factory, vault, resolver, registrar; team holds no resolver/subregistry roles on the three names (role reads) (contracts half passes on Sepolia, `npm run acceptance` 11a; roles half waits for RES-5, 11b)
-- [x] 12. SDK refuses `*.vercel.app` with `SHARED_HOST` (passes, `npm run acceptance` 12a); MetaMask resolves `<new host>.vault.payee.eth` to `payeeAddress(host)` (Dec 5: MetaMask on Sepolia resolved `nizarsyahmi37.com.vault.payee.eth` and sent 0.001 ETH; the vault `0x1314…8c0c` holds it)
+- [x] 12. SDK refuses `*.vercel.app` with `SHARED_HOST` (passes, `npm run acceptance` 12a); MetaMask resolves `<new host>.vault.payee.eth` to `payeeAddress(host)` (Dec 5: MetaMask on Sepolia resolved `nizarsyahmi37.com.vault.payee.eth` and sent 0.001 ETH to the vault `0x1314…8c0c`, tx `0x41ac…4ebf`)
 
 ## 6. Submission (by Mon Dec 7, 01:00 KL)
 
@@ -228,7 +228,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [ ] Q1 Mainnet parent name: is `payee.eth`'s owner ours, or pick an alternative
 - [x] Q2 Keyless deterministic deployer on each extra chain: `0x4e59…956C` is live on Ethereum, Base, Base Sepolia, Optimism, Arbitrum, Arbitrum Sepolia and Polygon (read Dec 5). The factory also needs a DNSSEC oracle on that chain (only ENS on L1 has one), so other chains need a proof bridge or an oracle deployment first
 - [x] Q3 ENSIP-25 key format for the agent link: `agent-registration[<registry as ERC-7930>][<agentId>]`, any non-empty value (`ensip25Key` in `src/lib/vault/config.ts`, checked against the spec example; the agent panel writes it to the vault, served by the resolver)
-- [x] Q4 One live MetaMask send once `payee.eth` and the resolver are deployed (Dec 5: MetaMask on Sepolia resolved `nizarsyahmi37.com.vault.payee.eth` and sent 0.001 ETH; the vault `0x1314…8c0c` holds it)
+- [x] Q4 One live MetaMask send once `payee.eth` and the resolver are deployed (Dec 5: MetaMask on Sepolia resolved `nizarsyahmi37.com.vault.payee.eth` and sent 0.001 ETH to the vault `0x1314…8c0c`, tx `0x41ac…4ebf`)
 - [ ] Q5 Prior-art check repeated (also x402 issues, ERCs, ENS forum)
 - [ ] Q6 A2A cross-host agent cards: keep strict, label as tradeoff
 - [ ] Q7 Confirm current Brave Rewards rules before citing
