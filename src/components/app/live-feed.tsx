@@ -16,7 +16,8 @@ import {
   type ChainEvent,
   type VerdictEvent,
 } from "@/lib/vault/events";
-import { AddressLink, Panel, TxLink, eth, formatWait, short } from "./ui";
+import { AddressLink, Empty, Panel, Stat, TxLink, eth, formatWait, short } from "./ui";
+import { useListControls } from "./list-controls";
 
 type Data = {
   events: ChainEvent[];
@@ -106,32 +107,18 @@ export function LiveFeed() {
       {error && <p className="app-status is-error">Couldn&rsquo;t read the chain: {error}</p>}
 
       <div className="app-stats">
-        <Stat label="Open challenges" value={data ? String(data.open.length) : "…"} tone={data?.open.length ? "warn" : undefined} />
-        <Stat label="Refusals" value={data ? String(refusals) : "…"} />
-        <Stat label="Pending withdrawals" value={data ? String(pendingWithdrawals) : "…"} />
-        <Stat label="Chain time" value={data ? new Date(now * 1000).toISOString().slice(11, 19) : "…"} />
+        <Stat label="Open challenges" value={data ? String(data.open.length) : "…"} tone={data?.open.length ? "warn" : undefined} glyph={{ kind: "hourglass", active: !!data?.open.length }} />
+        <Stat label="Refusals" value={data ? String(refusals) : "…"} glyph={{ kind: "shield", hits: refusals }} />
+        <Stat label="Pending withdrawals" value={data ? String(pendingWithdrawals) : "…"} glyph={{ kind: "clock", active: pendingWithdrawals > 0 }} />
+        <Stat label="Chain time" value={data ? new Date(now * 1000).toISOString().slice(11, 19) : "…"} glyph={{ kind: "ticker", seed: String(data?.chainTime ?? "") }} />
       </div>
 
       <div className="app-grid app-grid-2">
         <Panel title="Open challenges" tag={data ? String(data.open.length) : "…"} className="app-wide">
           {!data?.open.length ? (
-            <p className="app-fine">No claim is in its window right now.</p>
+            <Empty glyph={{ kind: "hourglass", active: false }}>No claim is in its window right now. Claims and defences appear here with a countdown.</Empty>
           ) : (
-            <ol className="app-events">
-              {data.open.map((c) => {
-                const left = c.end - now;
-                return (
-                  <li key={c.hostHash}>
-                    <span className={`app-ev ${c.status === 3 ? "ev-RecoveryStarted" : ""}`}>{c.status === 3 ? "CHANGE PENDING" : "CLAIM PENDING"}</span>
-                    <span className="app-ev-detail">
-                      <Link href={`/vault?host=${encodeURIComponent(c.host)}`}>{c.host}</Link> · claimant <AddressLink address={c.challenger} />
-                      {c.currentOwner !== zeroAddress && <> · owner <AddressLink address={c.currentOwner} /></>}
-                    </span>
-                    <span className={`app-pill ${left > 0 ? "is-warn" : "is-ok"}`}>{left > 0 ? `DEFEND WITHIN ${formatWait(left)}` : "WINDOW OVER · FINALISE"}</span>
-                  </li>
-                );
-              })}
-            </ol>
+            <OpenList open={data.open} now={now} />
           )}
         </Panel>
 
@@ -141,35 +128,145 @@ export function LiveFeed() {
           ) : data?.verdictError ? (
             <p className="app-fine">The events server didn&rsquo;t answer ({data.verdictError}).</p>
           ) : !data?.verdicts.length ? (
-            <p className="app-fine">No verdicts yet.</p>
+            <Empty glyph={{ kind: "shield", hits: 0 }}>No verdicts yet. Every check a Payee buyer runs lands here.</Empty>
           ) : (
-            <ol className="app-events app-events-wide">
-              {data.verdicts.slice(0, 40).map((v) => (
-                <VerdictRow key={`${v.id}-${v.at}`} v={v} />
-              ))}
-            </ol>
+            <>
+              <VerdictStrip verdicts={data.verdicts} />
+              <VerdictList verdicts={data.verdicts} />
+            </>
           )}
         </Panel>
 
         <Panel title="On-chain activity" tag={data ? `${data.events.length}` : "…"} className="app-wide">
           {!data?.events.length ? (
-            <p className="app-fine">Nothing yet in the blocks read.</p>
+            <Empty glyph={{ kind: "ticker", seed: String(data?.chainTime ?? "") }}>Nothing yet in the blocks read. Claims, deploys and withdrawals show up as they land.</Empty>
           ) : (
-            <ol className="app-events">
-              {data.events.slice(0, 60).map((e) => (
-                <li key={`${e.tx}-${e.logIndex}`}>
-                  <span className={`app-ev ev-${e.type}`}>{LABEL[e.type]}</span>
-                  <span className="app-ev-detail">
-                    {describe(e, hostOf)}
-                    {data.time.get(e.block) ? ` · ${ago(now - data.time.get(e.block)!)}` : ` · block ${e.block}`}
-                  </span>
-                  <TxLink hash={e.tx} />
-                </li>
-              ))}
-            </ol>
+            <EventList events={data.events} time={data.time} now={now} hostOf={hostOf} />
           )}
         </Panel>
       </div>
+    </div>
+  );
+}
+
+type HostOf = { hash: (h: Hex) => string; vault: (v: Address) => string };
+
+function OpenList({ open, now }: { open: Data["open"]; now: number }) {
+  const { visible, controls, pager } = useListControls(open, {
+    text: (c) => `${c.host} ${c.challenger} ${c.currentOwner}`,
+    filters: [
+      { label: "Claims", test: (c) => c.status !== 3 },
+      { label: "Changes", test: (c) => c.status === 3 },
+      { label: "Defendable", test: (c) => c.end > now },
+    ],
+    sorts: [
+      { label: "Ending soonest", compare: (a, b) => a.end - b.end },
+      { label: "Ending latest", compare: (a, b) => b.end - a.end },
+      { label: "Host A–Z", compare: (a, b) => a.host.localeCompare(b.host) },
+    ],
+  });
+  return (
+    <>
+      {controls}
+      <ol className="app-events">
+        {visible.map((c) => {
+          const left = c.end - now;
+          return (
+            <li key={c.hostHash}>
+              <span className={`app-ev ${c.status === 3 ? "ev-RecoveryStarted" : ""}`}>{c.status === 3 ? "CHANGE PENDING" : "CLAIM PENDING"}</span>
+              <span className="app-ev-detail">
+                <Link href={`/vault?host=${encodeURIComponent(c.host)}`}>{c.host}</Link> · claimant <AddressLink address={c.challenger} />
+                {c.currentOwner !== zeroAddress && <> · owner <AddressLink address={c.currentOwner} /></>}
+              </span>
+              <span className={`app-pill ${left > 0 ? "is-warn" : "is-ok"}`}>{left > 0 ? `DEFEND WITHIN ${formatWait(left)}` : "WINDOW OVER · FINALISE"}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {pager}
+    </>
+  );
+}
+
+function VerdictList({ verdicts }: { verdicts: VerdictEvent[] }) {
+  const { visible, controls, pager } = useListControls(verdicts, {
+    text: (v) => `${v.result} ${v.reason} ${v.actor} ${v.host ?? ""} ${v.payTo ?? ""} ${v.expected ?? ""} ${v.id}`,
+    filters: [
+      { label: "Paid", test: (v) => v.result === "pass" },
+      { label: "Refused", test: (v) => v.result === "fail" },
+      { label: "Warned", test: (v) => v.result === "warn" },
+    ],
+    sorts: [
+      { label: "Newest", compare: (a, b) => b.at.localeCompare(a.at) },
+      { label: "Oldest", compare: (a, b) => a.at.localeCompare(b.at) },
+      { label: "Host A–Z", compare: (a, b) => (a.host ?? "").localeCompare(b.host ?? "") },
+      { label: "Reason", compare: (a, b) => a.reason.localeCompare(b.reason) },
+      { label: "Buyer", compare: (a, b) => a.actor.localeCompare(b.actor) },
+    ],
+  });
+  return (
+    <>
+      {controls}
+      <ol className="app-events app-events-wide">
+        {visible.map((v) => (
+          <VerdictRow key={`${v.id}-${v.at}`} v={v} />
+        ))}
+      </ol>
+      {pager}
+    </>
+  );
+}
+
+const EVENT_GROUPS: { label: string; types: ChainEvent["type"][] }[] = [
+  { label: "Claims", types: ["claimOpened", "claimDefended", "claimFinalized", "claimLapsed"] },
+  { label: "Withdrawals", types: ["withdrawRequested", "withdrawCancelled", "withdrawExecuted"] },
+  { label: "Deploys", types: ["vaultDeployed"] },
+  { label: "Agent links", types: ["agentWalletApproved"] },
+];
+
+function EventList({ events, time, now, hostOf }: { events: ChainEvent[]; time: Map<bigint, number>; now: number; hostOf: HostOf }) {
+  const order = (a: ChainEvent, b: ChainEvent) => (a.block === b.block ? a.logIndex - b.logIndex : a.block < b.block ? -1 : 1);
+  const { visible, controls, pager } = useListControls(events, {
+    text: (e) => `${LABEL[e.type]} ${describe(e, hostOf)} ${e.tx}`,
+    filters: EVENT_GROUPS.map((g) => ({ label: g.label, test: (e: ChainEvent) => g.types.includes(e.type) })),
+    sorts: [
+      { label: "Newest", compare: (a, b) => order(b, a) },
+      { label: "Oldest", compare: order },
+      { label: "Type", compare: (a, b) => LABEL[a.type].localeCompare(LABEL[b.type]) || order(b, a) },
+    ],
+  });
+  return (
+    <>
+      {controls}
+      <ol className="app-events">
+        {visible.map((e) => (
+          <li key={`${e.tx}-${e.logIndex}`}>
+            <span className={`app-ev ev-${e.type}`}>{LABEL[e.type]}</span>
+            <span className="app-ev-detail">
+              {describe(e, hostOf)}
+              {time.get(e.block) ? ` · ${ago(now - time.get(e.block)!)}` : ` · block ${e.block}`}
+            </span>
+            <TxLink hash={e.tx} />
+          </li>
+        ))}
+      </ol>
+      {pager}
+    </>
+  );
+}
+
+/** The last verdicts as a pixel strip, oldest left, newest right and blinking. */
+function VerdictStrip({ verdicts }: { verdicts: VerdictEvent[] }) {
+  const last = verdicts.slice(0, 48).reverse();
+  const paid = verdicts.filter((v) => v.result === "pass").length;
+  return (
+    <div className="app-vstrip" aria-label={`${paid} paid, ${verdicts.length - paid} refused or warned`}>
+      <div className="app-vstrip-cells" aria-hidden="true">
+        {last.map((v, i) => (
+          <span key={`${v.id}-${i}`} className={`is-${v.result}${i === last.length - 1 ? " is-newest" : ""}`} title={`${v.result} · ${v.reason}`} />
+        ))}
+      </div>
+      <p className="app-fine"><b>{paid}</b> paid · <b>{verdicts.length - paid}</b> refused</p>
     </div>
   );
 }
@@ -186,7 +283,7 @@ function VerdictRow({ v }: { v: VerdictEvent }) {
   const tone = v.result === "pass" ? "is-ok" : "is-warn";
   return (
     <li>
-      <span className={`app-pill ${tone}`}>{v.result === "pass" ? "PAID" : v.result === "warn" ? "WARN" : "REFUSED"} · {v.reason}</span>
+      <span className={`app-pill ${tone} app-vpill`}><i aria-hidden="true" />{v.result === "pass" ? "PAID" : v.result === "warn" ? "WARN" : "REFUSED"} · {v.reason}</span>
       <span className="app-ev-detail" title={REASON_TEXT[v.reason]}>
         {v.actor} → {v.host ?? "no host"}
         {v.payTo && v.result !== "pass" ? ` · asked to pay ${short(v.payTo)}` : ""}
@@ -211,7 +308,7 @@ const LABEL: Record<ChainEvent["type"], string> = {
   agentWalletApproved: "AGENT LINK",
 };
 
-function describe(e: ChainEvent, hostOf: { hash: (h: Hex) => string; vault: (v: Address) => string }) {
+function describe(e: ChainEvent, hostOf: HostOf) {
   switch (e.type) {
     case "claimOpened":
       return `${e.host} · by ${short(e.challenger)}${e.currentOwner !== zeroAddress ? ` against ${short(e.currentOwner)}` : ""}`;
@@ -244,11 +341,3 @@ function ago(s: number) {
   return s < 5 ? "just now" : `${formatWait(Math.max(0, s))} ago`;
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: "warn" }) {
-  return (
-    <div className={`app-stat${tone ? ` is-${tone}` : ""}`}>
-      <span>{label}</span>
-      <b>{value}</b>
-    </div>
-  );
-}

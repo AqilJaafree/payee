@@ -761,3 +761,31 @@ h1 > span { color: var(--cyan); }
   .app-amount-row { grid-template-columns: 1fr; }
   .app-lookup-row { flex-wrap: wrap; }
 }
+
+/* List controls: search, filter, sort, pages (shown once a list passes 10) */
+.app-listbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.app-listbar-search { flex: 1 1 220px; height: 38px; font-size: 13px; }
+.app-listbar-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.app-listbar-chips button, .app-pager-nav button, .app-listbar-sort select {
+  height: 38px; padding: 0 12px; border: 1px solid var(--line); background: transparent; color: var(--text-2);
+  font: 12px var(--mono); letter-spacing: 0.04em; cursor: pointer; transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.app-listbar-chips button span { margin-left: 8px; color: var(--text-3); }
+.app-listbar-chips button:hover, .app-pager-nav button:not(:disabled):hover { border-color: var(--cyan); color: var(--paper); }
+.app-listbar-chips button[aria-pressed="true"], .app-pager-nav button[aria-current="page"] {
+  border-color: var(--cyan); color: var(--cyan); background: color-mix(in srgb, var(--cyan) 10%, transparent);
+}
+.app-listbar-sort { display: flex; align-items: center; gap: 8px; font: 11px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-3); }
+.app-listbar-sort select { background: var(--ink); color: var(--paper); }
+.app-pager { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.app-pager .app-fine { margin: 0; font-family: var(--mono); font-size: 12px; }
+.app-pager-nav { display: flex; gap: 4px; align-items: center; }
+.app-pager-nav button { min-width: 38px; padding: 0 10px; }
+.app-pager-nav button:disabled { opacity: 0.35; cursor: default; }
+.app-pager-nav span { padding: 0 6px; color: var(--text-3); font: 12px var(--mono); }
+:is(.app-listbar, .app-pager) :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .app-listbar-search { flex-basis: 100%; }
+  .app-listbar-chips { width: 100%; }
+  .app-listbar-chips button { flex: 1 1 auto; padding: 0 8px; }
+}
