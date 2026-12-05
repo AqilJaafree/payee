@@ -113,6 +113,49 @@ forge test --fork-url $R --fork-block-number $(( $(cast block-number --rpc-url $
 
 `PayeeAccount.t.sol` (26 tests): address known before deploy, address depends on name and key, pre-deploy funds usable, unique and reserved names, label rules, passkey execute, wrong key, replay, tampered calls, expiry, failed call rollback, ERC-1271, guardians set only by passkey, guardian list rules (threshold range, duplicates, zero, at most 7), recovery only at the threshold and without restarting the clock, approvals for different keys don't add up, a guardian withdrawing or switching stops a recovery that falls short, withdrawing above the threshold doesn't, owner cancels and clears approvals, changing guardians clears and cancels, only guardians approve, a single guardian, a guardian that is another passkey wallet, fuzz: only the passkey moves funds.
 
+`Requirements.t.sol` (12 tests): one test per PRD section 7 requirement the other suites covered only in passing. FAC-3: through the keyless CREATE2 deployer the factory lands at the same address on a local chain and on Sepolia, and that address is the live Sepolia deployment (so the deployed bytecode is this source); FAC-10: every view through unclaimed, claim pending, claimed and change pending; FAC-11: the claim, deploy, finalise, defence and lapse events; VLT-1 to VLT-3: ETH and tokens before and after deployment, only the live owner requests, the delay is fixed, anyone executes, owner or guardian cancels, a new owner voids old requests; VLT-5: text records owner only, no delay, reset for a new owner; VLT-6 (fuzz): no call by a stranger moves funds; VLT-7: an unclaimed host's funds stay.
+
+### Requirement coverage
+
+Every PRD section 7 ID and where it is tested. Off-chain IDs are tested in TypeScript; spec-only IDs aren't built.
+
+| ID | Tests |
+| --- | --- |
+| FAC-1 | `PayeeFactory.t.sol` `test_addressIsCounterfactualAndDeployIsIdempotent`, `test_differentFactoriesGiveDifferentAddresses`; `Vectors.t.sol` |
+| FAC-2 | `test_addressIsCounterfactualAndDeployIsIdempotent`, `test_vaultCannotBeReinitialised` |
+| FAC-3 | `Requirements.t.sol` `test_FAC3_sameFactoryOnEveryChainThroughTheKeylessDeployer` |
+| FAC-4 | `test_firstClaimThroughWindow`, `test_claimRequiresCallerNamedInProof`, `test_claimRejectsInvalidHost`, `test_proofForAnotherHostFails`, `test_payeeParsing`, `test_fork_realOracle` |
+| FAC-5 | `test_freshnessUsesTldSignedDs`, `test_freshnessOfRecordedProof`, `test_claimMustBeFresherThanOwnersProof` |
+| FAC-6 | `test_oneChallengeAtATime`, `test_abandonedClaimLapses` |
+| FAC-7 | `test_hijackIsDefendedWithFresherProof`, `test_defenceClosesWithWindow`, `test_noDefenceWithoutOwner` |
+| FAC-8 | `test_finalizeNeedsProofSignedAfterEndMinusV`, `test_finalizeMustNameChallenger`, `test_undefendedChangeVoidsOldOwnersWithdrawals`, `test_ownerCannotReclaim` |
+| FAC-9, FAC-9a | Spec only (not built) |
+| FAC-10 | `test_FAC10_viewsThroughEveryStatus` |
+| FAC-11 | `test_FAC11_eventsForEveryClaimStep`, `test_FAC11_abandonedClaimLapsesWithAnEvent` (extension, handover and guardian-change events belong to FAC-9/9a, spec only) |
+| VLT-1 | `test_VLT1_receivesEthAndTokensBeforeAndAfterDeployment`, `test_vaultHoldsTokensSentBeforeDeployment` |
+| VLT-2 | `test_VLT2_onlyTheLiveOwnerRequestsAndTheDelayIsFixed`, `test_vaultWithdrawDelayAndGuardianCancel` |
+| VLT-3 | `test_VLT3_anyoneExecutesAfterTheDelayOwnerOrGuardianCancels`, `test_VLT3_changeOfOwnerVoidsPendingWithdrawals`, `test_vaultWithdrawDelayAndGuardianCancel` |
+| VLT-4 | `PayeeAgentLink.t.sol` (all) |
+| VLT-5 | `test_VLT5_ownerSetsTextRecordsWithoutDelay`, `test_VLT5_noTextBeforeAClaim`; `PayeeVaultResolver.t.sol` `test_textRecords` |
+| VLT-6 | `testFuzz_VLT6_noOtherFunctionMovesFunds`; events in the VLT-2 and VLT-3 tests |
+| VLT-7 | `test_VLT7_fundsOfAnUnclaimedHostStay` |
+| RES-1 | `PayeeVaultResolver.t.sol` `test_anyHostResolvesToItsVault`, `test_supportsEnsip10`, `test_rejectsNamesOutsideParent`, `test_parentResolvesToNothing` |
+| RES-2 | `test_coinTypes` |
+| RES-3 | `test_textRecords`, `test_statusDuringClaim`, `test_unsupportedRecordReverts` |
+| RES-4 | `test_onlyAsciiHostsResolve` |
+| RES-5 | `PayeeNames.t.sol` (fork): nobody, the owner included, can repoint, register or upgrade in the Payee registries. The owner's own revocation on `payee.eth` is read on Sepolia by `services` → `npm run acceptance` (check 11b) |
+| RES-6 | Off-chain: the check reads no ENS (`packages/verify`) |
+| WAL-1 | `PayeeAccount.t.sol` `test_namesAreUnique`, `test_addressIsKnownBeforeDeploy`; `PayeeWalletResolver.t.sol` |
+| WAL-2 | `test_labelRules` |
+| WAL-3 | `test_reservedLabelReverts` |
+| WAL-4 | `test_addressDependsOnNameAndKey`, `test_onlyFactoryInitialises`, `testFuzz_onlyPasskeyMovesFunds` (no function repoints a name) |
+| WAL-5 | `PayeeAgentLink.t.sol` (verifier: someone's wallet as `payTo` is `PAYTO_MISMATCH`) |
+| WAL-6 | Off-chain: `packages/fetch/test/fetch.test.ts` (a counting signer: nothing signed on a mismatch) |
+| WAL-7 | `test_executeWithPasskey`, `test_wrongPasskeyRejected`, `test_signatureNotReplayable`, `test_tamperedCallsRejected`, `test_expiredSignatureRejected`, `test_erc1271`, `test_fundsSentBeforeDeployArrive` |
+| WAL-8 | The guardian tests in `PayeeAccount.t.sol` (13) |
+| VER-1, VER-2 | `PayeeAgentLink.t.sol` |
+| ERC-1 | `PayeeAgentLink.t.sol` fork test against the official Identity Registry `0x8004A818…BD9e` (v2.0.0) |
+
 ## Deploy
 
 ```sh
