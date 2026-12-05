@@ -7,6 +7,7 @@ type Phase = "arrive" | "prove" | "withdraw";
 
 const INK = "#06131e";
 const LIGHT = "#ffffff";
+const SEAL = "#00b4f0";
 const TICK_MS = 50;
 const PHASE_TICKS: Record<Phase, number> = { arrive: 130, prove: 60, withdraw: 80 };
 const NEXT: Record<Phase, Phase> = { arrive: "prove", prove: "withdraw", withdraw: "arrive" };
@@ -205,7 +206,7 @@ export function VaultSection() {
         }),
       );
       // Slot on top.
-      px(vx + 4, vy, "#00b4f0", 1);
+      px(vx + 4, vy, SEAL, 1);
 
       // Coins stacked inside, bottom-up.
       for (let i = 0; i < balance; i++) {
@@ -215,7 +216,7 @@ export function VaultSection() {
       }
 
       // Lock on the door: blinks while the proof travels, opens when it lands.
-      const lockColor = unlocked ? LIGHT : state === "prove" && tick % 6 < 3 ? LIGHT : "#00b4f0";
+      const lockColor = unlocked ? LIGHT : state === "prove" && tick % 6 < 3 ? LIGHT : SEAL;
       px(d.x, d.y, lockColor, 1);
 
       // Owner, glowing as funds arrive.
