@@ -338,7 +338,9 @@ None of the parts is new. What we claim is only the combination: an address comp
 | --- | --- | --- |
 | GuardRail Pay and other payee checkers (x402 Doctor, vet402) | Refuse a `payTo` that doesn't match an address stored somewhere | Nothing is stored: the address is computed from the host, so there is no record to replace, and honest payments need no lookup |
 | `x402payto1` (DNS payout record draft) | The seller publishes its payout address in DNS | A DNS hijack pays out at once. A claimed vault makes a hijack last the window, in public, contestable |
-| ethereum/ERCs#2132 (payee verification draft) | Binds a payee address to an agent identity with a signed binding | Needs the seller to register a binding first. Payee works for every domain, with nothing registered |
+| [ERC-8478](https://eips.ethereum.org/EIPS/eip-8478) (payee binding draft; ethereum/ERCs#2132) | Binds a `payTo` to an ERC-8004 agent identity: its agent wallet, or an EIP-712 payee delegation signed by it | Needs the seller to register an identity and a binding first. Payee works for every domain, with nothing registered |
+| [x402 DNS Discovery](https://datatracker.ietf.org/doc/draft-hawkins-x402-dns-discovery/) (IETF draft) | A `_x402` TXT record points to the domain's x402 manifest | Discovery only: the `payTo` still comes from the server, so a hijacked server still names its own |
+| [BIP 353](https://bips.dev/353/) | DNSSEC-signed TXT records give a name's Bitcoin payment instructions | Reads the address from DNS, so whoever controls DNS is paid at once. Payee derives the address and makes a DNS takeover wait out a public window |
 | ZK Email | An email identity gets a claimable address | Same idea for domains, with DNSSEC instead of email signatures |
 | Drips | Funds wait for a code repository until its owner claims it | Same idea for domains and agent payments |
 | ENS gasless DNSSEC (ENSIP-17) | DNS names resolve in ENS through records in DNS | Payee proves DNSSEC on-chain to decide who owns a vault, and derives the address rather than reading it from DNS |
@@ -370,6 +372,7 @@ Feedback is welcome. These are the questions we most want answered:
 
 ## Acknowledgements
 
+- **Cross-host agent cards are refused.** An A2A agent whose card is on one domain and whose endpoint is on another is treated like a redirect and refused (`REDIRECT_HOST_CHANGED`). That's deliberately strict: some honest agents are set up this way and must serve the card and the endpoint from one host to be paid.
 ENSign was an idea reference for naming. No ENSign code is used.
 
 ## License
