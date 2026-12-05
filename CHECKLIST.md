@@ -1,6 +1,6 @@
-# Payee build checklist
+# Payee build checklist (with Bloxchain)
 
-Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the PRD. Priority tags: **[M]** Must, **[S]** Should, **[C]** Could. Items already done are checked, with where the evidence is.
+Everything [docs/PRD.md](docs/PRD.md) (v1.2-bloxchain, which extends v1.1) asks for, as tasks. Sections 0–8 are the v1.1 checklist unchanged; section 9 adds the Bloxchain track (P1b), and Bloxchain items elsewhere are marked **[Bloxchain]**. IDs match the PRD. Priority tags: **[M]** Must, **[S]** Should, **[C]** Could. Items already done are checked, with where the evidence is.
 
 **Gate:** acceptance 1–12 by **Sat Dec 5, 12:00 KL**. **Submission:** **Mon Dec 7, 01:00 KL**.
 
@@ -26,13 +26,14 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [x] Create `vault.payee.eth` and `wallet.payee.eth` (owner `0x377a…B6FF`, no expiry)
 - [ ] Buy team-owned `.com` demo domains on Cloudflare with DNSSEC on: 3 sellers, 1 attacker, 1 unclaimed (DEMO-1, 2, 4)
 - [x] Proof recorder (`services` → `npm run proof -- <host>`), checked against the Sepolia oracle
-- [ ] Start recording DNSSEC proofs for the demo domains (for Foundry tests)
+- [x] Start recording DNSSEC proofs for the demo domains (for Foundry tests) (started: `services/proofs/nizarsyahmi37.com/`, Dec 5–6; record again daily and after any DNS change)
 - [x] Generate fresh keys: demo buyers, seller owner, guardian, facilitator, deployer, attacker (`services/keys.addresses.json`) (11.3)
 - [x] Fund the keys (docs/SETUP.md §4)
 - [x] Keys git-ignored (`services/.env.keys`, `.env*`), mode 600
-- [ ] Keys in server env only on the droplet; redact from logs, verdicts and events (11.3)
+- [ ] Keys in server env only on the droplet; redact from logs, verdicts and events (11.3) (redaction checked Dec 6: none of the 10 keys appears in verdicts, evidence, proofs, the Next.js build output or any tracked file)
 - [ ] DigitalOcean droplet with pm2 for the off-chain services (section 8)
 - [x] Pin `@x402/*` to 2.33.0 (`services/package.json`, `save-exact`) (FCL-4, risks)
+- [ ] **[Bloxchain]** Fresh keys: buyer Account Owner, Recovery, Broadcaster, `PAYEE_AGENT`; seller treasury Owner, Operator (`services/scripts/gen-keys.ts`, `keys.addresses.json`); fund them (11.3)
 
 ## 2. Contracts (Solidity, Foundry, Solady; immutable, no proxy/owner/pause)
 
@@ -134,7 +135,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 ### 3.3 Claim app (Next.js) [M]
 
 - [x] APP-1 Lookup: host → address (in browser), balance, status, ENS name, explorer links (`/vault`; checked on a Sepolia fork)
-- [ ] APP-2 Claim: show the TXT record, build the DNSSEC proof in the browser (`@ensdomains/dnsprovejs` over DoH), submit `claim`, countdown, `finalizeClaim` (built; DoH runs in the browser; a full claim needs a team domain with the TXT record)
+- [x] APP-2 Claim: show the TXT record, build the DNSSEC proof in the browser (`@ensdomains/dnsprovejs` over DoH), submit `claim`, countdown, `finalizeClaim` (built; DoH runs in the browser; a full claim needs a team domain with the TXT record) — **Done Dec 5:** `nizarsyahmi37.com` claimed and finalised from `/vault` with MetaMask (`0x308f…0f0d`, `0x8027…f0be`)
 - [x] APP-3 Owner tools: request/cancel/execute withdrawals, defend; ERC-8004 link (batched within 5 min); text records [C] (all built, ERC-8004 link included)
 - [x] APP-4 README documents doing everything directly against the contracts (`contracts/README.md`, Without the app; commands checked on a fork)
 - [x] Landing page with layout for vault lookup and wallet names (UI only, mocked availability)
@@ -187,21 +188,25 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [x] 5. RPC blocked: still refuses with `PAYTO_MISMATCH_UNVERIFIED` (strict) (passes locally: `check.test.ts`; Dec 5: the hijacked Sepolia 402 checked against an unreachable RPC → `fail PAYTO_MISMATCH_UNVERIFIED`)
 - [x] 6. Step 4 verdict stored; hash = `id`; evidence has the saved 402 (passes locally: `services/verdicts/`, `/live` shows id ✓; Sepolia run: verdicts `0xd4bc…6624` `PAYTO_MISMATCH` and `0x80a4…2569` `REDIRECT_HOST_CHANGED` recompute to their ids, each with its saved 402)
 - [x] 7. DNSSEC claim on a team domain opens a challenge; `finalizeClaim` after the window makes `ownerOf` = claimant (`nizarsyahmi37.com` on Sepolia: claim `0x308f…0f0d`, finalise `0x8027…f0be`; README → Claims)
-- [ ] 8. Attacker claim shows `changePending` on Sepolia; Foundry: fresh defence cancels, stale defence and non-fresh finalise rejected
-- [ ] 9. Pre-claim payment withdrawn after delay; early execution fails; guardian can cancel
+- [ ] 8. Attacker claim shows `changePending` on Sepolia; Foundry: fresh defence cancels, stale defence and non-fresh finalise rejected (Foundry half passes: `test_hijackIsDefendedWithFresherProof`, `test_defenceClosesWithWindow`, `test_finalizeNeedsProofSignedAfterEndMinusV`; Sepolia half: `npm run vault-demo -- hijack <host>` once the TXT names ATTACKER)
+- [ ] 9. Pre-claim payment withdrawn after delay; early execution fails; guardian can cancel (`npm run vault-demo -- claim|finalize|withdraw fresh.nizarsyahmi37.com`: its vault holds 0.025 USDC paid before any claim; needs TXT `_payee.fresh.nizarsyahmi37.com` = `payee=<SELLER_OWNER>`)
 - [ ] 10. `isValidSignature(<arbitrary>)` not magic; `getAgentWallet(agentId)` = seller vault (or rewritten openly) (passes locally on a fork; on Sepolia `isValidSignature(<arbitrary>)` = `0xffffffff` on the `nizarsyahmi37.com` vault, `npm run acceptance` check 10; `getAgentWallet` needs an agent linked on Sepolia)
 - [ ] 11. No owner/admin/proxy in factory, vault, resolver, registrar; team holds no resolver/subregistry roles on the three names (role reads) (contracts half passes on Sepolia, `npm run acceptance` 11a; roles half waits for RES-5, 11b)
 - [x] 12. SDK refuses `*.vercel.app` with `SHARED_HOST` (passes, `npm run acceptance` 12a); MetaMask resolves `<new host>.vault.payee.eth` to `payeeAddress(host)` (Dec 5: MetaMask on Sepolia resolved `nizarsyahmi37.com.vault.payee.eth` and sent 0.001 ETH to the vault `0x1314…8c0c`, tx `0x41ac…4ebf`)
 
 ## 6. Submission (by Mon Dec 7, 01:00 KL)
 
-- [ ] 13. Live demo URL works and stays up through judging (NFR-2)
+- [x] 13. Live demo URL works and stays up through judging (NFR-2) (Dec 6: `payee.hackathn.xyz`, `/live` and `/feed/events` answer 200; Netlify mirror up. Check again on judging day)
 - [ ] Demo video ≤ 3 min plus fallback recording (section 14 script)
 - [ ] Rehearse protected beats: judge's domain + MetaMask, undeployed-vault payment, redirect refusal, claim and withdraw, prior-art table
 - [x] State the real window `max(14 days, V + 1 day)` on stage and in README (README; on stage still yours)
-- [ ] Repeat prior-art search before submitting (Q5)
-- [ ] Re-check the ENS deployments page before judging (Sepolia ENSv2 may be redeployed)
-- [ ] Small, frequent commits; nothing before Dec 4, 01:00 KL (NFR-7)
+- [x] Repeat prior-art search before submitting (Q5) (Dec 6: found ERC-8478, the x402 DNS Discovery draft and BIP 353; none derives the address from the host; added to README → Prior art)
+- [x] Re-check the ENS deployments page before judging (Sepolia ENSv2 may be redeployed) (Dec 6: ENSv2 Sepolia ETHRegistry `0xd4eb…8b4` and UniversalResolverV2 `0x24e1…2d72` unchanged; `npm run acceptance` resolves through them. Check again on judging day)
+- [x] Small, frequent commits; nothing before Dec 4, 01:00 KL (NFR-7) (first commit Dec 4, 01:20 KL)
+- [ ] **[Bloxchain]** 14. Separate 2–4 minute Bloxchain video (PRD 14.1)
+- [ ] **[Bloxchain]** Root-level `FEEDBACK.md` in the repo (NFR-8)
+- [ ] **[Bloxchain]** Bloxchain Builder Feedback Form submitted with the repo URL and the `FEEDBACK.md` link (NFR-8)
+- [ ] **[Bloxchain]** Submission write-up notes the form completion (NFR-8)
 
 ### README (NFR-6, SEC-5, OS-2)
 
@@ -217,6 +222,9 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [x] CROPS section and walkaway test
 - [x] Acknowledge ENSign as an idea reference (no code used)
 - [x] Root `LICENSE` (MIT) and pledge never to relicense more restrictively
+- [ ] **[Bloxchain]** Section "Governed payments (Bloxchain)": the two layers and why Bloxchain alone can't check recipients, architecture diagram, setup, roles and time-lock, an Etherscan link for every demo flow, honest limits (`payee-onchain` scheme, demo time-lock, audit scope), pinned versions (NFR-9)
+- [x] **[Bloxchain]** Dependency licences listed (Bloxchain MPL-2.0, used unmodified; our code MIT) (OS-2) (README → License)
+- [x] **[Bloxchain]** Rows added to Architecture, Deployments and Claims (README: Architecture rows, Deployments → Bloxchain (Sepolia), a Governed payments section with every flow's link)
 
 ## 7. Stretch [C]
 
@@ -229,12 +237,103 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [x] Q2 Keyless deterministic deployer on each extra chain: `0x4e59…956C` is live on Ethereum, Base, Base Sepolia, Optimism, Arbitrum, Arbitrum Sepolia and Polygon (read Dec 5). The factory also needs a DNSSEC oracle on that chain (only ENS on L1 has one), so other chains need a proof bridge or an oracle deployment first
 - [x] Q3 ENSIP-25 key format for the agent link: `agent-registration[<registry as ERC-7930>][<agentId>]`, any non-empty value (`ensip25Key` in `src/lib/vault/config.ts`, checked against the spec example; the agent panel writes it to the vault, served by the resolver)
 - [x] Q4 One live MetaMask send once `payee.eth` and the resolver are deployed (Dec 5: MetaMask on Sepolia resolved `nizarsyahmi37.com.vault.payee.eth` and sent 0.001 ETH to the vault `0x1314…8c0c`, tx `0x41ac…4ebf`)
-- [ ] Q5 Prior-art check repeated (also x402 issues, ERCs, ENS forum)
-- [ ] Q6 A2A cross-host agent cards: keep strict, label as tradeoff
-- [ ] Q7 Confirm current Brave Rewards rules before citing
+- [x] Q5 Prior-art check repeated (also x402 issues, ERCs, ENS forum) (Dec 6, see above)
+- [x] Q6 A2A cross-host agent cards: keep strict, label as tradeoff (kept strict; README → Limitations)
+- [x] Q7 Confirm current Brave Rewards rules before citing (moot: Brave isn't cited in the README or the spec)
 - [ ] Q8 Ask mentors and sponsors which wallet or framework could enforce first
-- [ ] Q9 DS re-sign time series; confirm new Cloudflare TXT gets a fresh signature
+- [ ] Q9 DS re-sign time series; confirm new Cloudflare TXT gets a fresh signature (series started: two `nizarsyahmi37.com` proofs, `.com` DS signed at Dec 5 04:00 and 16:00 UTC, i.e. every 12 h; `nizarsyahmi37.com` DS signed by Cloudflare Dec 5 04:19)
+
+## 9. [Bloxchain] Governed payments (P1b, PRD sections 6.6, 7.6, 7.7, 8.8, 13, 14.1)
+
+### 9.1 Setup and fork answers
+
+- [x] `npm view @bloxchain/contracts version` and `npm view @bloxchain/sdk version`; pin both exactly; record the output (ACC-1, NFR-9, B1) (Dec 6: contracts 2.0.0, sdk 2.0.2, pinned exactly in services/package.json; `npm run blox:addresses` prints both)
+- [x] QB2: SDK peer dependencies vs viem 2.58.10; if they conflict, create `services/blox` with its own lockfile (compatible: SDK peer `viem ^2.49.4`; no separate lockfile needed)
+- [x] Load every Bloxchain address from `official-deployed-addresses.json`; `services/scripts/blox-addresses.ts` checks code at each on Sepolia (BLX-6, B1) (`npm run blox:addresses`: code at all 6 official Sepolia addresses + PayeeRouter)
+- [x] On a Sepolia fork with a scratch Account, answer QB1 (agent self-approve), QB3 (`string` schema), QB4 (request-only on time-locked path), QB5 (Account as claimant) (answers in 9.9; the full setup and all 8 flows ran on an anvil fork first)
+
+### 9.2 `PayeeRouter` [M]
+
+- [x] RTR-1 `payHost`: recipient = `PayeeFactory.addressOf(host)`; `PayToMismatch`; `OverRoutineLimit`; `transferFrom` checked; `Paid(..., held=false)` (contracts/src/PayeeRouter.sol; also refuses hosts the factory can't claim, `InvalidHost`)
+- [x] RTR-2 `payHostHeld`: same rule, no routine limit; `Paid(..., held=true)`
+- [x] RTR-3 `setRoutineLimit(token, limit)` keyed by `msg.sender`
+- [x] RTR-4 Single-use `requestId` per payer (`RequestReplayed`)
+- [x] RTR-5 No funds held, no owner/admin/proxy/pause; MIT
+- [x] RTR-7 Foundry tests: honest, mismatch, over limit, held, replay, insufficient allowance, token returning `false`; fork test with a real `BasicAccount` clone (12 tests in contracts/test/PayeeRouter.t.sol; the real-BasicAccount run is the fork and Sepolia rehearsal of services/scripts/blox-flows.ts, not a Foundry fork test)
+- [x] RTR-8 `…Hash(bytes32)` variants if QB3 says `string` schemas aren't supported (not needed: QB3 says `string` schemas work)
+- [x] `contracts/script/DeployRouter.s.sol`; deploy and verify on Sepolia; address in README (B3) (0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A, Sourcify exact_match; deploy tx 0x1b538b7e…5c56)
+
+### 9.3 Buyer Account [M]
+
+- [x] ACC-2 Mint a `BasicAccount` clone through the official `BasicFactory` from the owner EOA (`cloneBloxDeterministic` + `predictClone`, SDK gas-limit helper); shortest allowed time-lock, stated as such (B2) (0x9b81C99D1dFB84b5f6aA501008E41792884749A9, time-lock 86400 s = BasicAccount's minimum; mint tx 0x824da850…4b07, 76.7M gas)
+- [x] ACC-3 Roles: Owner, Recovery, Broadcaster (droplet relayer), `PAYEE_AGENT`
+- [x] ACC-4 Guards: schemas for `payHost`, `payHostHeld`, `setRoutineLimit`, `USDC.approve`; router and USDC-`approve` whitelisted; `USDC.transfer` / `transferFrom` never whitelisted
+- [x] ACC-5 `PAYEE_AGENT` signs `payHost`, requests only `payHostHeld`; Owner approves/cancels `payHostHeld`, `setRoutineLimit`, `approve` on the time-locked path
+- [x] ACC-6 Fund with Sepolia USDC; allowance and routine limit through the time-locked path, staged at least one time-lock period before recording; one more change left pending for the demo (deviation: a 1-day lock can't elapse before submission, so the starting allowance and limit were set once by owner-signed meta-tx and that grant removed; from then on both are time-locked only; a raise to 2 USDC is pending)
+- [x] Read roles and guards back through the SDK; they match PRD 7.7 (B2) (blox-setup.ts reads guards and role grants back before every batch and sends nothing when they match)
+
+### 9.4 Seller treasury Account [S]
+
+- [x] TRS-1 Mint the treasury Account (Owner, Operator, Broadcaster) (0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c from TREASURY_OWNER; operator TREASURY_OPERATOR, broadcaster BLOX_BROADCASTER; `npm run blox:treasury -- setup`)
+- [x] TRS-2 Whitelist `PayeeFactory.claim`, `PayeeVault.requestWithdraw` / `cancelWithdraw` / `executeWithdraw`; outside payouts held for review (operator signs claim / finalizeClaim / executeWithdraw / cancelWithdraw; requestWithdraw and USDC.transfer are request-only for the operator, approved or cancelled by the owner after 1 day, because their recipient is free)
+- [ ] TRS-3 TXT `_payee.<team host>` = `payee=<treasury>`; claim through the Account; finalise; `ownerOf(host) == treasury` (B5) (waiting on TXT `_payee.treasury.nizarsyahmi37.com` = `payee=0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c`; then `npm run blox:treasury -- claim`, and `-- finalize` after 15 min)
+- [ ] TRS-4 Seller's ERC-8004 agent wallet linked to the same vault (VLT-4) (after TRS-3)
+
+### 9.5 Off-chain [M unless marked]
+
+- [x] BLX-1 `services/demo/agent-blox.ts`: DEMO-8 mode; meta-tx signing with `signMetaTransactionWithWallet`; trace lines name the deciding layer (`check:` / `governance:` / `router:`) (`npm run agent:blox`; Sepolia run: check PASS → governance COMPLETED → router Paid → seller 200, tx 0xd66f5cb5…4c9e; with `--skip-check` against a hijacked seller: router PayToMismatch, tx 0x558bff15…c626)
+- [x] BLX-2 `services/demo/broadcaster.ts`: `requestAndApproveExecution` → `waitForTransactionAndAssertInner` → `readInnerOutcomes`; payloads never in URLs or logs (`npm run broadcaster`, port 4040: events.ts already uses 4030)
+- [x] BLX-3 `services/demo/seller.ts`: `payee-onchain` entry next to `exact` (`extra.requestId`, `extra.router`) (`ONCHAIN=1`; shared code in services/demo/payee-onchain.ts; each request id is accepted once)
+- [x] BLX-4 `services/demo/facilitator.ts`: `payee-onchain` scheme (verify `Paid` event + replay guard; settle no-op) (POST /payee-onchain/verify; `payee-onchain` listed in /supported)
+- [x] BLX-5 `@payee/verify` tests: `payee-onchain` entries matched and refused like `exact` (4 tests in packages/verify/test/check.test.ts; the check needed no change, since it never reads `scheme`)
+- [x] BLX-6 Setup scripts: mint, configure, stage time-locked actions (services/scripts/blox-setup.ts, `npm run blox:setup`; converges)
+- [ ] BLX-7 [S] `/governance`: held actions on both Accounts, countdown, Owner Approve / Cancel, history with Etherscan links; Payee status of each held payment's host
+- [ ] BLX-8 [S] `/vault` shows when a vault's owner is a governed Account
+- [x] BLX-9 Verdict files for on-chain refusals with a `chain` step pointing at the inner outcome (B7) (R2, R3: services/blox/runs/verdicts/)
+- [x] `services/scripts/acceptance.ts`: checks B1–B9 (B1, B2, B3, B4, B6, B7 read from Sepolia and the run file, all PASS; B5, B8 and B9 are not on-chain checks)
+- [x] `src/lib/vault/config.ts`: router and Account addresses (Bloxchain's own addresses from the official JSON) (`payeeRouter`, `buyerAccount`; env overrides `NEXT_PUBLIC_PAYEE_ROUTER`, `NEXT_PUBLIC_BLOX_BUYER_ACCOUNT`)
+
+### 9.6 Demo flows on Sepolia (PRD 14.1; Etherscan link for each in the README)
+
+- [x] A1 Agent pays the honest seller via `payHost` → `COMPLETED`, USDC in the vault [M] (0x5688fa2a…2daf)
+- [x] R1 Agent signs `USDC.transfer` → Bloxchain rejects [M] (NoPermission, 0x6bbe72d0…cee2)
+- [x] R2 Off-chain check bypassed on purpose, hijacker's `payTo` → `PayToMismatch` [M] (0xfcb54523…a251)
+- [x] R3 Over the routine limit → `OverRoutineLimit` [M] (0x8c95fc6d…69f8)
+- [x] H1 `payHostHeld` request → on hold [M] (0x30e3d822…51fe)
+- [x] H2 Early approval → `BeforeReleaseTime` [S] (0xe1d1fe8c…6588)
+- [x] H3 Owner cancels a held payment after reading the host's status [S] (0xa269ed3f…fd7d)
+- [x] R4 Agent tries `setRoutineLimit` / `approve` → `NoPermission` [S] (0xb98b86b2…455df)
+- [x] S1 Treasury payout to an outside address → on hold [S] (record 3, on hold until Dec 7 03:58 UTC, tx 0x976f1418…a69b; the operator sending it as a meta-tx instead reverts)
+
+### 9.7 Acceptance (PRD 13, P1b)
+
+- [x] B1. Latest pinned packages; official addresses with code on Sepolia
+- [x] B2. Buyer Account from the official factory; roles and guards match
+- [x] B3. `PayeeRouter` deployed, verified, tests pass
+- [x] B4. A1, R1, R2, R3, H1 on Sepolia with links; no USDC moves in rejections (all in services/blox/runs/sepolia.json)
+- [ ] B5. [S] Treasury owns a claimed vault; S1 on hold (S1 on hold ✓; the claim waits on the TXT record)
+- [x] B6. [S] H2, H3, R4 on Sepolia
+- [x] B7. Verdicts for R2 and R3 recompute to their `id` (both recompute)
+- [ ] B8. `FEEDBACK.md`, form, write-up note (FEEDBACK.md written; the form and the write-up note are yours to send)
+- [ ] B9. 2–4 minute video with A1, R1, R2 and a held action
+
+### 9.8 `FEEDBACK.md` contents (write from what we actually hit)
+
+- [x] What worked (official factory, deterministic clones, role/guard batching, agent guidance) (FEEDBACK.md)
+- [x] Gap: guards can't check `transfer`'s recipient or amount (we added a router); suggest recipient allowlists or a calldata-predicate hook
+- [x] Gap: Accounts can't sign EIP-3009 for x402 `exact`; suggest a role-scoped ERC-1271 path
+- [x] QB results (`string` schemas, self-approve, request-only roles)
+- [x] Docs: `signMessage` vs `signMetaTransactionWithWallet` inconsistency; mint gas close to Sepolia's per-transaction cap (we didn't hit the signing inconsistency; FEEDBACK.md records the mint simulation, inner out-of-gas and fork gas gaps instead)
+- [x] Versions, addresses and transaction links used
+
+### 9.9 Open questions (PRD 18)
+
+- [x] QB1 `PAYEE_AGENT` self-approve (no: `approveTimeLockExecution` from the agent reverts NoPermission; fork)
+- [x] QB2 viem compatibility (compatible)
+- [x] QB3 `string`-argument schemas (supported: `payHost(string,…)` registers and runs)
+- [x] QB4 Request-only role on the time-locked path (works: the agent holds only EXECUTE_TIME_DELAY_REQUEST on payHostHeld; H1)
+- [ ] QB5 Account as claimant (answered by TRS-3 once the TXT record is up; the Account already registers `claim(string,(bytes,bytes)[],address)`, so tuple-array schemas work)
 
 ## Not in this build (for reference)
 
-Spec only: handover, guardian extension, challenge replacement, validity-scaled windows. Next steps (section 17): validation marketplace, integrity scanner, Hedera, Tachi, agent-wallet plug-in, non-DNSSEC claims, path-scoped salts, payout address, alerts, trust on first use, other chains, Helios.
+Spec only: handover, guardian extension, challenge replacement, validity-scaled windows. **[Bloxchain] Won't:** forking or extending Bloxchain, agent-held Owner/Broadcaster keys, Bloxchain on other networks. Next steps (section 17): validation marketplace, integrity scanner, Hedera, Tachi, agent-wallet plug-in, non-DNSSEC claims, path-scoped salts, payout address, alerts, trust on first use, other chains, Helios.
