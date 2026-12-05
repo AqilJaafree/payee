@@ -56,8 +56,8 @@ const KNOWN: { sig: string; label: string; params?: string }[] = [
   { sig: "setRoutineLimit(address,uint256)", label: "Set the routine limit", params: "address token, uint256 limit" },
   { sig: "approve(address,uint256)", label: "Approve USDC", params: "address spender, uint256 amount" },
   { sig: "transfer(address,uint256)", label: "Pay out USDC", params: "address to, uint256 amount" },
-  { sig: "claim(string,(bytes,bytes)[],address)", label: "Claim a host" },
-  { sig: "finalizeClaim(string,(bytes,bytes)[])", label: "Finalise a claim" },
+  { sig: "claim(string,(bytes,bytes)[],address)", label: "Claim a host", params: "string host, (bytes rrset, bytes sig)[] proof, address guardian" },
+  { sig: "finalizeClaim(string,(bytes,bytes)[])", label: "Finalise a claim", params: "string host, (bytes rrset, bytes sig)[] proof" },
   { sig: "requestWithdraw(address,address,uint256)", label: "Request a vault withdrawal", params: "address token, address to, uint256 amount" },
   { sig: "cancelWithdraw(uint256)", label: "Cancel a vault withdrawal", params: "uint256 id" },
   { sig: "executeWithdraw(uint256)", label: "Execute a vault withdrawal", params: "uint256 id" },
@@ -95,7 +95,8 @@ function decode(selector: Hex, params: Hex): { label: string; args: Record<strin
 
 /** For a held payment: the host's Payee status, and whether `payTo` is that host's vault. */
 async function hostOf(args: Record<string, unknown> | null): Promise<HeldHost | null> {
-  if (!args || typeof args.host !== "string") return null;
+  // Only payments: they name both a host and the address paid.
+  if (!args || typeof args.host !== "string" || typeof args.payTo !== "string") return null;
   const host = args.host;
   const payTo = args.payTo as Address;
   const vault = vaultOf(host);

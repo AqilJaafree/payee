@@ -8,6 +8,7 @@ import { addressUrl, chain, publicClient } from "@/lib/wallet/chain";
 import { buyerAccount, treasuryAccount } from "@/lib/vault/config";
 import { useVaultSigner, type VaultSigner } from "@/lib/vault/signer";
 import { PENDING, TX_STATUS, accountAbi, governanceRecords, governedAccount, type GovRecord, type Governed } from "@/lib/blox/governance";
+import { useListControls } from "./list-controls";
 import { AddressLink, Empty, Panel, Stat, StatusLine, formatWait, short, type Status } from "./ui";
 
 /** BLX-7: the time-locked actions on Payee's two Bloxchain Accounts, with the owner's Approve / Cancel. */
@@ -117,25 +118,7 @@ function AccountPanels({ label, role, address, loaded, now, wallet, onDone }: { 
         )}
       </Panel>
       <Panel title={`${label} history`} tag={String(history.length)} className="app-wide">
-        <div className="app-table-wrap">
-          <table className="app-table">
-            <thead>
-              <tr><th>#</th><th>Action</th><th>Detail</th><th>Requested by</th><th>Target</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              {history.map((r) => (
-                <tr key={String(r.txId)}>
-                  <td>{String(r.txId)}</td>
-                  <td>{r.label}</td>
-                  <td className="app-ev-detail">{detail(r) || "—"}</td>
-                  <td><AddressLink address={r.requester} /></td>
-                  <td><AddressLink address={r.target} /></td>
-                  <td><span className={`app-pill${r.status === 5 ? " is-ok" : r.status === 4 || r.status === 6 ? " is-warn" : ""}`}>{TX_STATUS[r.status] ?? `STATUS ${r.status}`}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <HistoryTable history={history} />
         {addressUrl(g.account) && (
           <p className="app-fine">
             Each record&rsquo;s transaction is in the Account&rsquo;s{" "}
@@ -152,7 +135,8 @@ const usdc = (v: unknown) => `${formatUnits(v as bigint, 6)} USDC`;
 function detail(r: GovRecord) {
   const a = r.args;
   if (!a) return "";
-  if ("host" in a) return `${usdc(a.amount)} to ${a.host} (${short(a.payTo as string)})`;
+  if ("payTo" in a) return `${usdc(a.amount)} to ${a.host} (${short(a.payTo as string)})`;
+  if ("host" in a) return `${a.host}${"guardian" in a ? ` · guardian ${short(a.guardian as string)}` : ""}`;
   if ("limit" in a) return `${usdc(a.limit)} per payment`;
   if ("to" in a && "token" in a) return `${usdc(a.amount)} to ${short(a.to as string)}`;
   if ("to" in a) return `${usdc(a.amount)} to ${short(a.to as string)}`;
@@ -216,5 +200,54 @@ function HeldItem({ r, g, now, wallet, onDone }: { r: GovRecord; g: Governed; no
       </div>
       <StatusLine status={status} />
     </li>
+  );
+}
+
+const statusText = (r: GovRecord) => TX_STATUS[r.status] ?? `STATUS ${r.status}`;
+const isPayment = (r: GovRecord) => !!r.args && ("payTo" in r.args || "to" in r.args);
+const isConfig = (r: GovRecord) => / configuration batch$/.test(r.label);
+
+function HistoryTable({ history }: { history: GovRecord[] }) {
+  const { visible, controls, pager } = useListControls(history, {
+    text: (r) => `#${r.txId} ${r.label} ${detail(r)} ${r.requester} ${r.target} ${statusText(r)}`,
+    filters: [
+      { label: "Completed", test: (r) => r.status === 5 },
+      { label: "Failed", test: (r) => r.status === 6 },
+      { label: "Cancelled", test: (r) => r.status === 4 },
+      { label: "Payments", test: isPayment },
+      { label: "Settings", test: (r) => !isPayment(r) && !isConfig(r) },
+      { label: "Configuration", test: isConfig },
+    ],
+    sorts: [
+      { label: "Newest", compare: (a, b) => (a.txId < b.txId ? 1 : -1) },
+      { label: "Oldest", compare: (a, b) => (a.txId < b.txId ? -1 : 1) },
+      { label: "Action", compare: (a, b) => a.label.localeCompare(b.label) || (a.txId < b.txId ? 1 : -1) },
+      { label: "Status", compare: (a, b) => statusText(a).localeCompare(statusText(b)) || (a.txId < b.txId ? 1 : -1) },
+    ],
+  });
+  return (
+    <>
+      {controls}
+      <div className="app-table-wrap">
+        <table className="app-table">
+          <thead>
+            <tr><th>#</th><th>Action</th><th>Detail</th><th>Requested by</th><th>Target</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            {visible.map((r) => (
+              <tr key={String(r.txId)}>
+                <td>{String(r.txId)}</td>
+                <td>{r.label}</td>
+                <td className="app-ev-detail">{detail(r) || "—"}</td>
+                <td><AddressLink address={r.requester} /></td>
+                <td><AddressLink address={r.target} /></td>
+                <td><span className={`app-pill${r.status === 5 ? " is-ok" : r.status === 4 || r.status === 6 ? " is-warn" : ""}`}>{statusText(r)}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {pager}
+    </>
   );
 }
