@@ -26,30 +26,33 @@ contract PayeeAccountFactory {
         address indexed account,
         bytes32 x,
         bytes32 y,
-        address guardian
+        address[] guardians,
+        uint8 threshold
     );
 
     constructor(uint256 recoveryDelay) {
         implementation = address(new PayeeAccount(recoveryDelay));
     }
 
-    /// @notice Creates `<label>.wallet.payee.eth` for the passkey (x, y). Anyone can submit (e.g. a relayer):
+    /// @notice Creates `<label>.wallet.payee.eth` for the passkey (x, y), with up to 7 guardians of whom
+    /// `threshold` must agree to recover it (an empty list and 0 for none). Anyone can submit (e.g. a relayer):
     /// the result is the same whoever sends it, and only the passkey controls the wallet.
     function createAccount(
         string calldata label,
         bytes32 x,
         bytes32 y,
         bytes calldata credentialId,
-        address guardian
+        address[] calldata guardians,
+        uint8 threshold
     ) external returns (address account) {
         if (!available(label)) revert LabelUnavailable(label);
         account = LibClone.cloneDeterministic(implementation, salt(label, x, y));
-        PayeeAccount(payable(account)).initialize(label, x, y, credentialId, guardian);
+        PayeeAccount(payable(account)).initialize(label, x, y, credentialId, guardians, threshold);
         accountOfHash[keccak256(bytes(label))] = account;
         unchecked {
             ++accountCount;
         }
-        emit AccountCreated(keccak256(bytes(label)), label, account, x, y, guardian);
+        emit AccountCreated(keccak256(bytes(label)), label, account, x, y, guardians, threshold);
     }
 
     function salt(string calldata label, bytes32 x, bytes32 y) public pure returns (bytes32) {

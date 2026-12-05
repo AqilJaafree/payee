@@ -19,7 +19,7 @@ contract PayeeWalletResolverTest is Test {
         factory = new PayeeAccountFactory(2 days);
         resolver = new PayeeWalletResolver(IAccountDirectory(address(factory)), PARENT);
         (uint256 x, uint256 y) = vm.publicKeyP256(0xA11CE);
-        alice = factory.createAccount("alice", bytes32(x), bytes32(y), hex"01", address(0));
+        alice = factory.createAccount("alice", bytes32(x), bytes32(y), hex"01", new address[](0), 0);
     }
 
     function test_resolvesRegisteredName() public view {
