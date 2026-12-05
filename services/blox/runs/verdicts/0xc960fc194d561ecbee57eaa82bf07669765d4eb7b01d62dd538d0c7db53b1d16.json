@@ -1,0 +1,39 @@
+{
+  "id": "0xc960fc194d561ecbee57eaa82bf07669765d4eb7b01d62dd538d0c7db53b1d16",
+  "version": "payee-verdict/2",
+  "checkedAt": "2026-12-06T03:39:28Z",
+  "host": "nizarsyahmi37.com",
+  "network": "eip155:11155111",
+  "expected": "0x13144bAa6a3631B75568564948549d3bD1Da8c0c",
+  "result": "fail",
+  "reason": "AMOUNT_OVER_LIMIT",
+  "warnings": [],
+  "steps": [
+    {
+      "kind": "host",
+      "path": "host(nizarsyahmi37.com)",
+      "read": "nizarsyahmi37.com",
+      "holds": true,
+      "note": "R3: off-chain check skipped on purpose"
+    },
+    {
+      "kind": "compute",
+      "path": "PayeeRouter.vaultOf(nizarsyahmi37.com)",
+      "chain": "eip155:11155111",
+      "read": "0x13144bAa6a3631B75568564948549d3bD1Da8c0c",
+      "holds": true
+    },
+    {
+      "kind": "chain",
+      "chain": "eip155:11155111",
+      "block": 12279920,
+      "path": "GuardController.requestAndApproveExecution 0x8c95fc6dc615668bab7e2b1f5f580b265c966afe4b463344ffabfc00f3fb69f8 → PayeeRouter.payHost(nizarsyahmi37.com, 0x13144bAa6a3631B75568564948549d3bD1Da8c0c)",
+      "read": "FAILED OverRoutineLimit(1500000, 1000000)",
+      "expect": {
+        "equals": "COMPLETED"
+      },
+      "holds": false
+    }
+  ],
+  "evidence": []
+}

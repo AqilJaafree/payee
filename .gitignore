@@ -15,3 +15,6 @@ services/verdicts/
 
 # Local Netlify folder
 .netlify
+
+# Fork rehearsals of the Bloxchain flows (services/scripts/blox-flows.ts against a local anvil)
+services/blox/runs/fork.json
