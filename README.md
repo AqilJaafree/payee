@@ -199,7 +199,9 @@ Only what the build shows. Each claim names its evidence. The contracts are on S
 | Claim | Evidence |
 | --- | --- |
 | The browser, the contracts and the TypeScript library compute the same vault address for a host | Shared vectors: `contracts/test/Vectors.t.sol`, `packages/verify/test/vectors.test.ts` |
-| A payment to an undeployed vault settles through a standard x402 facilitator | `services` rehearsal on a Sepolia fork (scenario 4) |
+| A payment to an undeployed vault settles through a standard x402 facilitator | Sepolia: [0.005 USDC to `fresh.nizarsyahmi37.com`'s vault](https://sepolia.etherscan.io/tx/0xdfe1564d9978b3db4e9ca80ab495b4ca2648f6d3441b86383bdd79be1d2d283c), which has no code yet; rehearsal scenario 4 on a fork |
+| `payeeFetch()` pays the honest seller's vault and gets the API response | Sepolia: [0.01 USDC to the `nizarsyahmi37.com` vault](https://sepolia.etherscan.io/tx/0x2666c932a9c02e69b59cee382411ab6bd4f88ae9dc7b72ff582f3c220e367f24) |
+| When the seller's server is hijacked or redirects, stock x402 pays the attacker and `payeeFetch()` refuses with nothing signed | Sepolia: stock client paid the attacker [after a hijack](https://sepolia.etherscan.io/tx/0x41d8126d0eb4c71ca59d115d7bff750f46c3a35e5b2a1fdaa48ddc963596f8d6) and [after a redirect](https://sepolia.etherscan.io/tx/0x416daf5285cd0e78c19d27b608779375a7b4550909bbf4fa734d12404bf7a5b2); the Payee buyer refused both (`PAYTO_MISMATCH`, `REDIRECT_HOST_CHANGED`) with no transaction |
 | The standard x402 client pays an attacker after a cross-host redirect; `payeeFetch()` refuses with nothing signed | `packages/fetch/test/fetch.test.ts` (PF-3); rehearsal scenario 3 |
 | A swapped `payTo` is refused (`PAYTO_MISMATCH`), and with the RPC blocked still refused (`PAYTO_MISMATCH_UNVERIFIED`) | `packages/verify/test/check.test.ts` |
 | A verdict's id is the hash of its contents, and its evidence is saved first | `check.test.ts`; `/live` recomputes each id |
