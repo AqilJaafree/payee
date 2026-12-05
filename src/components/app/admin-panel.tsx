@@ -228,6 +228,7 @@ function RecoveryList({ recoveries, labelOf }: { recoveries: ActivityItem[]; lab
     text: (e) => `${e.name} ${labelOf.get(e.account.toLowerCase()) ?? ""} ${e.account} ${e.tx}`,
     filters: [
       { label: "Started", test: (e) => e.name === "RecoveryStarted" },
+      { label: "Approved", test: (e) => e.name === "RecoveryApproved" },
       { label: "Cancelled", test: (e) => e.name === "RecoveryCancelled" },
       { label: "Recovered", test: (e) => e.name === "Recovered" },
     ],
