@@ -9,7 +9,7 @@ Foundry, Solady, Solidity 0.8.31, `evm_version = osaka` (P256VERIFY precompile a
 | `PayeeAccountFactory` | Creates wallets and is the source of truth for wallet names. Address = `CREATE2(salt = keccak256(abi.encode(keccak256(label), x, y)))`, so it is computed from the **name and the passkey**: known before deployment, and only that passkey can control it. Labels are unique, first come, first served; WAL-2 format rules and the WAL-3 reserved list are enforced on-chain. |
 | `PayeeAccount` | The wallet (minimal clone). The passkey (WebAuthn, P-256) signs `executeDigest(calls, nonce, deadline)`; anyone can submit, so a relayer pays gas. ERC-1271 with a replay-safe hash. |
 
-**Guardian recovery.** The passkey sets a guardian (any address, including another Payee wallet). If the passkey is lost, the guardian calls `startRecovery(newX, newY, newCredentialId)`. After `recoveryDelay` anyone calls `finishRecovery()`. Until then the current passkey (or the guardian) can `cancelRecovery()`. A guardian can never spend; a stolen guardian key only starts a recovery the owner sees and can cancel. Like vault challenges, this only protects an owner who is watching: the dashboard shows a banner the moment a recovery starts.
+**Guardian recovery.** The passkey sets up to 7 guardians (any addresses, including other Payee wallets) and a threshold, with `setGuardians(guardians, threshold)`; the app defaults to a two-thirds supermajority (2 of 3, 3 of 4, 4 of 5). If the passkey is lost, each guardian calls `approveRecovery(newX, newY, newCredentialId)`. Once `threshold` guardians approve the same key, the recovery starts; after `recoveryDelay` anyone calls `finishRecovery()`. Until then the current passkey can `cancelRecovery()`, which also clears every approval, and any guardian can `revokeApproval()` (or approve another key); if that leaves the pending key short of the threshold, the recovery stops. Changing the guardians clears approvals and cancels a pending recovery. Guardians can never spend; a stolen guardian key only adds one approval, and a recovery that does start is one the owner sees and can cancel. Like vault challenges, this only protects an owner who is watching: the dashboard shows a banner the moment a recovery starts.
 
 **Front-running a name.** Names are claimed when `createAccount` lands. Someone watching the mempool can take a name first with their own passkey; the address is then different (it includes the passkey), so no funds are at risk, only the name. The app deploys at signup so the window is one block.
 
@@ -109,7 +109,9 @@ forge test --fork-url $R --fork-block-number $(( $(cast block-number --rpc-url $
 
 `PayeeAgentLink.t.sol` (13 tests): VLT-4 and VER-1/2. The vault's restricted ERC-1271 signs only the ERC-8004 `AgentWalletSet` digest its owner approved (arbitrary hashes are not magic, owner only, deadline at most 5 minutes, approval expires, a change of owner voids it, digest bound to the agent's owner), linked through a mock registry with the same logic and, on a Sepolia fork, through the official Identity Registry. `PayeeVerifier`: unclaimed host `NOT_ADOPTED`, claimed host `OK` / `PAYTO_MISMATCH` (including someone's Payee wallet as `payTo`, WAL-5), invalid host, and `checkAgent` requiring `getAgentWallet == addressOf(host)`.
 
-`PayeeAccount.t.sol` (20 tests): address known before deploy, address depends on name and key, pre-deploy funds usable, unique and reserved names, label rules, passkey execute, wrong key, replay, tampered calls, expiry, failed call rollback, ERC-1271, guardian set only by passkey, recovery after delay, owner cancels, only guardian starts, guardian as another passkey wallet, fuzz: only the passkey moves funds.
+`PayeeNames.t.sol` (8 tests, Sepolia fork only: `forge test --match-contract PayeeNamesForkTest --fork-url $R`): against the real ENSv2 `UserRegistry` and Universal Resolver, a published host and wallet become real subnames with an exact resolver match and the same address; levels in between are shared and each names its parent; unpublished hosts still resolve by wildcard; publishing twice and invalid hosts revert; nobody, including the `payee.eth` owner, can register, repoint, unregister or upgrade in the new registries.
+
+`PayeeAccount.t.sol` (26 tests): address known before deploy, address depends on name and key, pre-deploy funds usable, unique and reserved names, label rules, passkey execute, wrong key, replay, tampered calls, expiry, failed call rollback, ERC-1271, guardians set only by passkey, guardian list rules (threshold range, duplicates, zero, at most 7), recovery only at the threshold and without restarting the clock, approvals for different keys don't add up, a guardian withdrawing or switching stops a recovery that falls short, withdrawing above the threshold doesn't, owner cancels and clears approvals, changing guardians clears and cancels, only guardians approve, a single guardian, a guardian that is another passkey wallet, fuzz: only the passkey moves funds.
 
 ## Deploy
 
@@ -129,6 +131,10 @@ Vaults (`PayeeFactory`, its vault implementation, `PayeeVerifier` and `PayeeVaul
 WINDOW=900 WITHDRAW_DELAY=60 forge script script/DeployFactory.s.sol \
   --rpc-url https://ethereum-sepolia-rpc.publicnode.com --broadcast --private-key $DEPLOYER_PRIVATE_KEY
 ```
+
+**Gas on Sepolia.** Sepolia now charges far more for creating contracts than Foundry's local simulation does: the factory takes ~31M gas there, the account factory ~18.7M. `forge script --broadcast` sets its limit from the simulation, so its transactions run out of gas and fail. Run the script without `--broadcast` (it writes `broadcast/<script>/11155111/dry-run/run-latest.json`), then send each transaction's `input` to the CREATE2 deployer `0x4e59b44847b379578588920cA78FbF26c0B4956C` with `cast send … --gas-limit <cast estimate × 1.2>`. The addresses are the same.
+
+Verify (no API key needed): `forge verify-contract <address> src/<File>.sol:<Name> --chain 11155111 --verifier sourcify --constructor-args $(cast abi-encode …)`.
 
 ## Local
 
