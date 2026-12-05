@@ -5,7 +5,7 @@ import { AppHeader } from "@/components/app/app-header";
 import { RecoverFlow } from "@/components/app/recover-flow";
 import { PageField } from "@/components/app/visuals";
 
-export const metadata: Metadata = { title: "Recover a wallet · Payee", description: "Move a Payee wallet to a new passkey with your guardian's approval." };
+export const metadata: Metadata = { title: "Recover a wallet · Payee", description: "Move a Payee wallet to a new passkey with your guardians' approval." };
 
 export default function Page() {
   return (

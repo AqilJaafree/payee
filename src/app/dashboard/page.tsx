@@ -5,7 +5,7 @@ import { AppHeader } from "@/components/app/app-header";
 import { WalletDashboard } from "@/components/app/wallet-dashboard";
 import { PageField } from "@/components/app/visuals";
 
-export const metadata: Metadata = { title: "Wallet · Payee", description: "Your passkey wallet: send, set a guardian, see activity." };
+export const metadata: Metadata = { title: "Wallet · Payee", description: "Your passkey wallet: send, set guardians, see activity." };
 
 export default function Page() {
   return (

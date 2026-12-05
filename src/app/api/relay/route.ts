@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { createWalletClient, http, isAddress, isHex, BaseError, ContractFunctionRevertedError, type Address, type Hex } from "viem";
+import { createWalletClient, http, isAddress, isHex, parseAbi, BaseError, ContractFunctionRevertedError, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { accountAbi, factoryAbi } from "@/lib/wallet/abi";
 import { accountFactory, chain, publicClient } from "@/lib/wallet/chain";
@@ -7,8 +7,20 @@ import { accountFactory, chain, publicClient } from "@/lib/wallet/chain";
 /**
  * Gas relayer for passkey wallets. It pays gas and nothing else: every action it submits is either
  * already authorised by a passkey signature that the wallet contract checks, or permissionless
- * (`createAccount`, `finishRecovery`). It only ever calls the factory and wallets the factory created.
+ * (`createAccount`, `finishRecovery`, `PayeeNames.publishWallet`). It only ever calls the factory, wallets
+ * the factory created, and PayeeNames.
  */
+
+const payeeNames = (process.env.NEXT_PUBLIC_PAYEE_NAMES || undefined) as Address | undefined;
+const namesAbi = parseAbi(["function publishWallet(string label)", "function isWalletPublished(string label) view returns (bool)"]);
+
+/** Writes `<label>.wallet.payee.eth` into ENS as a real subname, so it shows in the ENS app. */
+async function publishWallet(label: string) {
+  if (!payeeNames || !walletClient || !relayer) return null;
+  if (await publicClient.readContract({ address: payeeNames, abi: namesAbi, functionName: "isWalletPublished", args: [label] })) return null;
+  const { request: tx } = await publicClient.simulateContract({ account: relayer, address: payeeNames, abi: namesAbi, functionName: "publishWallet", args: [label] });
+  return walletClient.writeContract(tx);
+}
 
 const key = process.env.RELAYER_PRIVATE_KEY as Hex | undefined;
 const relayer = key && isHex(key) && key.length === 66 ? privateKeyToAccount(key) : null;
@@ -66,17 +78,30 @@ export async function POST(request: Request) {
 
   try {
     if (body.action === "create") {
-      const { label, x, y, credentialId, guardian } = body;
-      if (typeof label !== "string" || !hex32(x) || !hex32(y) || !isHex(credentialId) || !addr(guardian)) return bad("Invalid wallet details.");
+      const { label, x, y, credentialId, guardians = [], threshold = 0 } = body;
+      if (typeof label !== "string" || !hex32(x) || !hex32(y) || !isHex(credentialId)) return bad("Invalid wallet details.");
+      if (!Array.isArray(guardians) || guardians.length > 7 || !guardians.every(addr) || !Number.isInteger(threshold) || threshold < 0 || threshold > guardians.length)
+        return bad("Invalid guardians.");
       const { request: tx, result } = await publicClient.simulateContract({
         account: relayer,
         address: accountFactory,
         abi: factoryAbi,
         functionName: "createAccount",
-        args: [label, x, y, credentialId, guardian],
+        args: [label, x, y, credentialId, guardians, threshold],
       });
       const hash = await walletClient.writeContract(tx);
+      // The ENS subname follows once the wallet exists; the wallet works without it.
+      publicClient
+        .waitForTransactionReceipt({ hash })
+        .then((r) => (r.status === "success" ? publishWallet(label) : null))
+        .catch((e) => console.error("[relay] publishWallet", label, reason(e)));
       return Response.json({ hash, account: result });
+    }
+
+    if (body.action === "publishWallet") {
+      const { label } = body;
+      if (typeof label !== "string" || label.length > 64) return bad("Invalid label.");
+      return Response.json({ hash: await publishWallet(label) });
     }
 
     if (body.action === "execute") {

@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { encodeFunctionData, formatUnits, parseEther, parseUnits, zeroAddress, type Address, type Hex } from "viem";
+import { encodeFunctionData, formatUnits, parseEther, parseUnits, type Address, type Hex } from "viem";
 import { erc20Abi } from "@/lib/wallet/abi";
 import { accountFactory, addressUrl, publicClient, usdcAddress } from "@/lib/wallet/chain";
 import { chainNow, createWallet, encode, execute, finishRecovery, resolveRecipient, selfCall, signIn, wallet, type Call } from "@/lib/wallet/actions";
@@ -12,6 +12,8 @@ import { activity, guardedBy, type ActivityItem, type WalletRecord } from "@/lib
 import { createPasskey, keyFingerprint, passkeysSupported } from "@/lib/wallet/passkey";
 import { saveSession, useSession, type Session } from "@/lib/wallet/session";
 import { AddressLink, Copy, Panel, StatusLine, TxLink, errorText, eth, formatWait, short, type Status } from "./ui";
+import { useListControls } from "./list-controls";
+import { GuardianEditor, type GuardianSet } from "./guardian-editor";
 
 const SUFFIX = ".wallet.payee.eth";
 
@@ -19,7 +21,35 @@ export function WalletDashboard() {
   const { session, ready } = useSession();
   if (!ready) return <div className="app-loading" aria-busy="true">Loading wallet…</div>;
   if (!accountFactory) return <NotDeployed />;
-  return session ? <Dashboard session={session} /> : <Onboard />;
+  return session ? <CheckedDashboard session={session} /> : <Onboard />;
+}
+
+/** Shows the dashboard only if the current wallet factory still lists this session's wallet under its name. */
+function CheckedDashboard({ session }: { session: Session }) {
+  const { signOut } = useSession();
+  const [ok, setOk] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    wallet
+      .accountOf(session.label)
+      .then((a) => live && setOk(!!a && a.toLowerCase() === session.account.toLowerCase()))
+      .catch(() => live && setOk(true)); // a read error isn't proof; let the dashboard show it
+    return () => {
+      live = false;
+    };
+  }, [session.label, session.account]);
+  if (ok === null) return <div className="app-loading" aria-busy="true">Loading wallet…</div>;
+  if (ok) return <Dashboard session={session} />;
+  return (
+    <Panel title="This sign-in is out of date" tag="SIGN IN AGAIN">
+      <p>
+        This device remembers <b>{session.label}{SUFFIX}</b> at <code>{short(session.account)}</code>, but that isn&rsquo;t the wallet
+        registered under the name now. Either Payee&rsquo;s wallet contracts were redeployed (on a testnet), or the name belongs to another wallet.
+      </p>
+      <p className="app-fine">The old wallet still exists on-chain at that address; nothing in it moved.</p>
+      <button type="button" className="button button-primary" onClick={signOut}>Sign out and start again</button>
+    </Panel>
+  );
 }
 
 function NotDeployed() {
@@ -38,9 +68,7 @@ function Onboard() {
   const params = useSearchParams();
   const [label, setLabel] = useState(params.get("name")?.toLowerCase() ?? "");
   const [nameState, setNameState] = useState<NameState>("idle");
-  const [guardianInput, setGuardianInput] = useState("");
-  const [guardian, setGuardian] = useState<{ address: Address; name: string | null } | null>(null);
-  const [guardianError, setGuardianError] = useState("");
+  const [guardianSet, setGuardianSet] = useState<GuardianSet>({ guardians: [], threshold: 0 });
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [preview, setPreview] = useState<{ address: Address; key: string } | null>(null);
   const supported = typeof window === "undefined" ? true : passkeysSupported();
@@ -67,19 +95,6 @@ function Onboard() {
     };
   }, [label]);
 
-  const checkGuardian = async () => {
-    setGuardianError("");
-    setGuardian(null);
-    if (!guardianInput.trim()) return;
-    try {
-      const g = await resolveRecipient(guardianInput);
-      if (g.name === label) throw new Error("A wallet can't guard itself.");
-      setGuardian(g);
-    } catch (e) {
-      setGuardianError(errorText(e));
-    }
-  };
-
   const create = async (e: FormEvent) => {
     e.preventDefault();
     if (nameState !== "available") return;
@@ -89,7 +104,7 @@ function Onboard() {
       const address = await wallet.addressOf(label, key);
       setPreview({ address, key: keyFingerprint(key.x) });
       setStatus({ kind: "busy", text: "Passkey created. Deploying your wallet (gas is on us)…" });
-      const { hash, account } = await createWallet(label, key, guardian?.address ?? null);
+      const { hash, account } = await createWallet(label, key, guardianSet.guardians.map((g) => g.address), guardianSet.threshold);
       saveSession({ label, account, credentialId: key.credentialId });
       setStatus({ kind: "ok", text: `${label}${SUFFIX} is yours.`, hash });
     } catch (err) {
@@ -121,16 +136,16 @@ function Onboard() {
       <div className="app-intro">
         <p className="app-kicker">PASSKEY WALLET</p>
         <h1>Pick a name.<br /><span>Your face is the key.</span></h1>
-        <p>Your wallet address is computed from your name and a passkey this device creates. No seed phrase, no extension, no gas. Add a guardian so you can get back in if you lose this device.</p>
+        <p>Your wallet address is computed from your name and a passkey this device creates. No seed phrase, no extension, no gas. Add guardians so you can get back in if you lose this device.</p>
         <ol className="app-how">
           <li><b>01</b><span>Your device makes a passkey. Its private key never leaves the device.</span></li>
           <li><b>02</b><span>The address is <code>CREATE2(name, passkey)</code>: known before anything is deployed, and only this passkey controls it.</span></li>
-          <li><b>03</b><span>A guardian can move the wallet to a new passkey, after a waiting period you can cancel.</span></li>
+          <li><b>03</b><span>If enough of your guardians agree, they can move the wallet to a new passkey, after a waiting period you can cancel.</span></li>
         </ol>
       </div>
 
       <div className="app-onboard-forms">
-        <Panel title="Create a wallet" tag="NEW">
+        <Panel title="Create a wallet" tag="NEW" glyph={{ kind: "ripple" }}>
           {!supported && <p className="app-status is-error">This browser doesn't support passkeys.</p>}
           <form onSubmit={create} className="app-form" noValidate>
             <label htmlFor="w-name">Name</label>
@@ -149,24 +164,8 @@ function Onboard() {
             </div>
             <p id="w-name-msg" className={`app-hint is-${nameState}`} aria-live="polite">{nameMsg[nameState]}</p>
 
-            <label htmlFor="w-guardian">Guardian <span className="app-optional">recommended</span></label>
-            <input
-              id="w-guardian"
-              className="app-input"
-              value={guardianInput}
-              onChange={(e) => {
-                setGuardianInput(e.target.value);
-                setGuardian(null);
-              }}
-              onBlur={checkGuardian}
-              placeholder="a friend's name, e.g. bob, or 0x…"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-            />
-            <p className={`app-hint${guardianError ? " is-taken" : guardian ? " is-available" : ""}`} aria-live="polite">
-              {guardianError || (guardian ? <>Guardian: <AddressLink address={guardian.address} name={guardian.name} /></> : "Someone you trust, or another wallet of yours. You can add or change it later.")}
-            </p>
+            <label htmlFor="w-guardian">Guardians <span className="app-optional">recommended</span></label>
+            <GuardianEditor id="w-guardian" value={guardianSet} onChange={setGuardianSet} self={{ label }} disabled={busy} />
 
             <button className="button button-primary app-cta" disabled={nameState !== "available" || busy || !supported}>
               Create with passkey <span aria-hidden="true">→</span>
@@ -181,7 +180,7 @@ function Onboard() {
           </form>
         </Panel>
 
-        <Panel title="Already have one?" tag="SIGN IN">
+        <Panel title="Already have one?" tag="SIGN IN" glyph={{ kind: "faceid" }}>
           <p>Use the passkey you created. If it syncs (iCloud Keychain, Google Password Manager), it works on your other devices too.</p>
           <button type="button" className="button app-secondary" onClick={login} disabled={busy || !supported}>
             Sign in with passkey
@@ -201,7 +200,7 @@ function Dashboard({ session }: { session: Session }) {
   const { signOut } = useSession();
   const [state, setState] = useState<State | null>(null);
   const [usdc, setUsdc] = useState<{ balance: bigint; decimals: number } | null>(null);
-  const [guardianName, setGuardianName] = useState<string | null>(null);
+  const [guardianNames, setGuardianNames] = useState<(string | null)[]>([]);
   const [items, setItems] = useState<ActivityItem[]>([]);
   const [guarding, setGuarding] = useState<WalletRecord[]>([]);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
@@ -212,7 +211,7 @@ function Dashboard({ session }: { session: Session }) {
       const s = await wallet.state(session.account);
       setState(s);
       setLoadError("");
-      setGuardianName(s.guardian === zeroAddress ? null : await wallet.nameOf(s.guardian));
+      setGuardianNames(await Promise.all(s.guardians.map((g) => wallet.nameOf(g))));
       if (usdcAddress) {
         const [balance, decimals] = await Promise.all([
           publicClient.readContract({ address: usdcAddress, abi: erc20Abi, functionName: "balanceOf", args: [session.account] }),
@@ -265,7 +264,7 @@ function Dashboard({ session }: { session: Session }) {
       )}
 
       <div className="app-grid">
-        <Panel title="Balance" tag={state ? `NONCE ${state.nonce}` : "…"} className="app-balance">
+        <Panel title="Balance" tag={state ? `NONCE ${state.nonce}` : "…"} className="app-balance" glyph={{ kind: "coins", empty: !state || (state.balance === 0n && !usdc?.balance) }}>
           <p className="app-big">{state ? eth(state.balance) : "—"} <span>ETH</span></p>
           {usdc && <p className="app-big app-big-2">{Number(formatUnits(usdc.balance, usdc.decimals)).toLocaleString()} <span>USDC</span></p>}
           <p className="app-fine">Receive at <b>{name}</b> or the address above. Payments that pass the Payee check go to a seller&rsquo;s vault; this wallet signs them.</p>
@@ -276,17 +275,13 @@ function Dashboard({ session }: { session: Session }) {
         </Panel>
 
         <SendPanel session={session} usdc={usdc} onDone={refresh} />
-        <GuardianPanel session={session} state={state} guardianName={guardianName} onDone={refresh} />
+        <GuardianPanel session={session} state={state} guardianNames={guardianNames} onDone={refresh} />
 
-        <Panel title="Wallets you guard" tag={String(guarding.length)}>
+        <Panel title="Wallets you guard" tag={String(guarding.length)} glyph={{ kind: "pair", linked: guarding.length > 0 }}>
           {guarding.length === 0 ? (
             <p className="app-fine">No one has made you their guardian yet. When a friend loses their device, they&rsquo;ll send you a recovery link.</p>
           ) : (
-            <ul className="app-list">
-              {guarding.map((w) => (
-                <li key={w.account}><AddressLink address={w.account} name={w.label} /></li>
-              ))}
-            </ul>
+            <GuardingList guarding={guarding} />
           )}
         </Panel>
 
@@ -294,15 +289,7 @@ function Dashboard({ session }: { session: Session }) {
           {items.length === 0 ? (
             <p className="app-fine">Nothing yet.</p>
           ) : (
-            <ol className="app-events">
-              {items.slice(0, 12).map((it) => (
-                <li key={`${it.tx}-${it.name}`}>
-                  <span className={`app-ev ev-${it.name}`}>{EVENT_LABEL[it.name] ?? it.name}</span>
-                  <span className="app-ev-detail">{eventDetail(it)}</span>
-                  <TxLink hash={it.tx} />
-                </li>
-              ))}
-            </ol>
+            <ActivityList items={items} />
           )}
         </Panel>
       </div>
@@ -310,10 +297,68 @@ function Dashboard({ session }: { session: Session }) {
   );
 }
 
+function GuardingList({ guarding }: { guarding: { account: Address; label: string }[] }) {
+  const { visible, controls, pager } = useListControls(guarding, {
+    text: (w) => `${w.label} ${w.account}`,
+    sorts: [
+      { label: "Name A–Z", compare: (a, b) => a.label.localeCompare(b.label) },
+      { label: "Name Z–A", compare: (a, b) => b.label.localeCompare(a.label) },
+    ],
+  });
+  return (
+    <>
+      {controls}
+      <ul className="app-list">
+        {visible.map((w) => (
+          <li key={w.account}><AddressLink address={w.account} name={w.label} /></li>
+        ))}
+      </ul>
+      {pager}
+    </>
+  );
+}
+
+const ACTIVITY_GROUPS: { label: string; names: string[] }[] = [
+  { label: "Signed", names: ["Executed"] },
+  { label: "Keys", names: ["KeySet", "Recovered"] },
+  { label: "Guardians", names: ["GuardiansSet"] },
+  { label: "Recovery", names: ["RecoveryApproved", "ApprovalRevoked", "RecoveryStarted", "RecoveryCancelled", "Recovered"] },
+];
+
+function ActivityList({ items }: { items: ActivityItem[] }) {
+  const order = (a: ActivityItem, b: ActivityItem) => (a.block === b.block ? 0 : a.block < b.block ? -1 : 1);
+  const { visible, controls, pager } = useListControls(items, {
+    text: (it) => `${EVENT_LABEL[it.name] ?? it.name} ${eventDetail(it)} ${it.tx}`,
+    filters: ACTIVITY_GROUPS.map((g) => ({ label: g.label, test: (it: ActivityItem) => g.names.includes(it.name) })),
+    sorts: [
+      { label: "Newest", compare: (a, b) => order(b, a) },
+      { label: "Oldest", compare: order },
+      { label: "Type", compare: (a, b) => (EVENT_LABEL[a.name] ?? a.name).localeCompare(EVENT_LABEL[b.name] ?? b.name) || order(b, a) },
+    ],
+  });
+  return (
+    <>
+      {controls}
+      <ol className="app-events">
+        {visible.map((it, i) => (
+          <li key={`${it.tx}-${it.name}-${i}`}>
+            <span className={`app-ev ev-${it.name}`}>{EVENT_LABEL[it.name] ?? it.name}</span>
+            <span className="app-ev-detail">{eventDetail(it)}</span>
+            <TxLink hash={it.tx} />
+          </li>
+        ))}
+      </ol>
+      {pager}
+    </>
+  );
+}
+
 const EVENT_LABEL: Record<string, string> = {
   Executed: "SIGNED",
   KeySet: "PASSKEY SET",
-  GuardianSet: "GUARDIAN",
+  GuardiansSet: "GUARDIANS",
+  RecoveryApproved: "APPROVED",
+  ApprovalRevoked: "APPROVAL WITHDRAWN",
   RecoveryStarted: "RECOVERY STARTED",
   RecoveryCancelled: "RECOVERY CANCELLED",
   Recovered: "RECOVERED",
@@ -324,8 +369,13 @@ function eventDetail(it: ActivityItem) {
   switch (it.name) {
     case "Executed": return `#${a.nonce} · ${a.calls} call${a.calls === 1n ? "" : "s"}`;
     case "KeySet": return `key ${keyFingerprint(a.x as Hex)}`;
-    case "GuardianSet": return a.guardian === zeroAddress ? "removed" : `→ ${short(a.guardian as string)}`;
-    case "RecoveryStarted": return `new key ${keyFingerprint(a.x as Hex)} by ${short(a.guardian as string)}`;
+    case "GuardiansSet": {
+      const g = (a.guardians as Address[]) ?? [];
+      return g.length ? `${a.threshold} of ${g.length}: ${g.map((x) => short(x)).join(", ")}` : "removed";
+    }
+    case "RecoveryApproved": return `${short(a.guardian as string)} approves key ${keyFingerprint(a.x as Hex)} · ${a.approvals} so far`;
+    case "ApprovalRevoked": return `by ${short(a.guardian as string)}`;
+    case "RecoveryStarted": return `new key ${keyFingerprint(a.x as Hex)} · waiting period started`;
     case "RecoveryCancelled": return `by ${short(a.by as string)}`;
     case "Recovered": return `key ${keyFingerprint(a.x as Hex)}`;
     default: return "";
@@ -335,6 +385,15 @@ function eventDetail(it: ActivityItem) {
 function RecoveryBanner({ session, state, now, onDone }: { session: Session; state: State; now: number; onDone: () => void }) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const left = Number(state.pending.executeAfter) - chainNow(state, now);
+  // A recovery requested from this browser (the Recover page keeps its new key until it finishes).
+  const [fromHere, setFromHere] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("payee.wallet.recovery") || "null") as { key?: { x?: string } } | null;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read localStorage after mount
+      setFromHere(!!saved?.key?.x && saved.key.x.toLowerCase() === state.pending.x.toLowerCase());
+    } catch {}
+  }, [state.pending.x]);
   const cancel = async () => {
     try {
       setStatus({ kind: "busy", text: "Confirm with your passkey to cancel…" });
@@ -348,9 +407,19 @@ function RecoveryBanner({ session, state, now, onDone }: { session: Session; sta
   return (
     <div className="app-banner is-warn" role="alert">
       <div>
-        <b>Your guardian started a recovery.</b> It moves this wallet to passkey <code>{keyFingerprint(state.pending.x)}</code>{" "}
-        {left > 0 ? <>in <b>{formatWait(left)}</b>.</> : <>and can be finished now.</>} If this wasn&rsquo;t you, cancel it.
+        <b>Your guardians approved a recovery.</b> It moves this wallet to passkey <code>{keyFingerprint(state.pending.x)}</code>{" "}
+        {left > 0 ? <>in <b>{formatWait(left)}</b>.</> : <>and can be finished now.</>}{" "}
+        {fromHere ? (
+          <>You asked for it from this device. <Link href="/recover">Finish it on the Recover page →</Link></>
+        ) : (
+          <>If this wasn&rsquo;t you, cancel it.</>
+        )}
         <StatusLine status={status} />
+        {status.kind === "error" && (
+          <p className="app-fine">
+            Cancelling needs the passkey the wallet uses now, <code>{keyFingerprint(state.keyX)}</code>. If your password manager no longer has it, it can&rsquo;t be cancelled from here.
+          </p>
+        )}
       </div>
       <button type="button" className="button button-primary" onClick={cancel} disabled={status.kind === "busy"}>Cancel recovery</button>
     </div>
@@ -387,7 +456,7 @@ function SendPanel({ session, usdc, onDone }: { session: Session; usdc: { decima
   };
 
   return (
-    <Panel title="Send" tag="PASSKEY SIGNS">
+    <Panel title="Send" tag="PASSKEY SIGNS" glyph={{ kind: "signal" }}>
       <form className="app-form" onSubmit={send} noValidate>
         <label htmlFor="s-to">To</label>
         <input id="s-to" className="app-input" value={to} onChange={(e) => setTo(e.target.value)} placeholder="bob, bob.wallet.payee.eth or 0x…" autoComplete="off" autoCapitalize="none" spellCheck={false} />
@@ -408,24 +477,31 @@ function SendPanel({ session, usdc, onDone }: { session: Session; usdc: { decima
   );
 }
 
-function GuardianPanel({ session, state, guardianName, onDone }: { session: Session; state: State | null; guardianName: string | null; onDone: () => void }) {
-  const [input, setInput] = useState("");
+function GuardianPanel({ session, state, guardianNames, onDone }: { session: Session; state: State | null; guardianNames: (string | null)[]; onDone: () => void }) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
-  const has = state && state.guardian !== zeroAddress;
+  const [draft, setDraft] = useState<GuardianSet | null>(null);
+  const current: GuardianSet = {
+    guardians: (state?.guardians ?? []).map((address, i) => ({ address, name: guardianNames[i] ?? null })),
+    threshold: state?.threshold ?? 0,
+  };
+  const value = draft ?? current;
+  const has = current.guardians.length > 0;
+  const changed =
+    !!draft &&
+    (draft.threshold !== current.threshold ||
+      draft.guardians.length !== current.guardians.length ||
+      draft.guardians.some((g, i) => g.address.toLowerCase() !== current.guardians[i]?.address.toLowerCase()));
+  const pending = !!state && state.pending.executeAfter > 0n;
 
-  const set = async (target: Address | null) => {
+  const save = async () => {
+    if (!draft) return;
     try {
-      let g: Address = zeroAddress;
-      if (target === null) {
-        setStatus({ kind: "busy", text: "Resolving guardian…" });
-        const r = await resolveRecipient(input);
-        if (r.address.toLowerCase() === session.account.toLowerCase()) throw new Error("A wallet can't guard itself.");
-        g = r.address;
-      }
       setStatus({ kind: "busy", text: "Confirm with your passkey…" });
-      const hash = await execute(session.account, session.credentialId, [selfCall(session.account, encode.setGuardian(g))]);
-      setStatus({ kind: "ok", text: g === zeroAddress ? "Guardian removed." : "Guardian set.", hash });
-      setInput("");
+      const hash = await execute(session.account, session.credentialId, [
+        selfCall(session.account, encode.setGuardians(draft.guardians.map((g) => g.address), draft.threshold)),
+      ]);
+      setStatus({ kind: "ok", text: draft.guardians.length ? `Guardians saved: ${draft.threshold} of ${draft.guardians.length}.` : "Guardians removed.", hash });
+      setDraft(null);
       onDone();
     } catch (e) {
       setStatus({ kind: "error", text: errorText(e) });
@@ -433,22 +509,20 @@ function GuardianPanel({ session, state, guardianName, onDone }: { session: Sess
   };
 
   return (
-    <Panel title="Guardian" tag={has ? "ON" : "OFF"} className={has ? "" : "app-needs"}>
-      {state && (has ? (
-        <p>Current guardian: <AddressLink address={state.guardian} name={guardianName} /></p>
-      ) : (
-        <p className="app-warn-text">No guardian. If you lose this passkey, the wallet and its funds are gone for good.</p>
-      ))}
-      <p className="app-fine">A guardian can move this wallet to a new passkey. The move waits {state ? formatWait(Number(state.recoveryDelay)) : "…"}, and your current passkey can cancel it at any time before then. A guardian can never spend.</p>
-      <form className="app-form" onSubmit={(e) => { e.preventDefault(); set(null); }} noValidate>
-        <label htmlFor="g-new">{has ? "Change guardian" : "Add a guardian"}</label>
-        <input id="g-new" className="app-input" value={input} onChange={(e) => setInput(e.target.value)} placeholder="bob or 0x…" autoComplete="off" autoCapitalize="none" spellCheck={false} />
-        <div className="app-row">
-          <button className="button button-primary" disabled={!input || status.kind === "busy"}>{has ? "Change" : "Add guardian"}</button>
-          {has && <button type="button" className="button app-secondary" onClick={() => set(zeroAddress)} disabled={status.kind === "busy"}>Remove</button>}
+    <Panel title="Guardians" tag={has ? `${current.threshold} OF ${current.guardians.length}` : "OFF"} className={has ? "" : "app-needs"} glyph={{ kind: "handoff", step: has ? 1 : 0 }}>
+      {state && !has && <p className="app-warn-text">No guardians. If you lose this passkey, the wallet and its funds are gone for good.</p>}
+      <GuardianEditor id="g-edit" value={value} onChange={setDraft} self={{ address: session.account }} disabled={status.kind === "busy"} />
+      {changed && (
+        <div className="app-form">
+          {pending && <p className="app-warn-text app-fine">Saving cancels the pending recovery and clears every approval given so far.</p>}
+          <div className="app-row">
+            <button type="button" className="button button-primary" onClick={save} disabled={status.kind === "busy"}>Save guardians</button>
+            <button type="button" className="button app-secondary" onClick={() => setDraft(null)} disabled={status.kind === "busy"}>Undo</button>
+          </div>
         </div>
-        <StatusLine status={status} />
-      </form>
+      )}
+      <StatusLine status={status} />
+      <p className="app-fine">Guardians can move this wallet to a new passkey once enough of them approve. The move then waits {state ? formatWait(Number(state.recoveryDelay)) : "…"}, and your current passkey can cancel it before then. Guardians can never spend.</p>
       <FinishHint state={state} account={session.account} onDone={onDone} />
     </Panel>
   );

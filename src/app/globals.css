@@ -789,3 +789,41 @@ h1 > span { color: var(--cyan); }
   .app-listbar-chips { width: 100%; }
   .app-listbar-chips button { flex: 1 1 auto; padding: 0 8px; }
 }
+
+/* Recovery: a long wallet name wraps instead of running off the page */
+.app-request-title { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.app-request-title b { font-weight: inherit; }
+.app-main .app-request-title small { font: 500 clamp(18px, 2.4vw, 26px) var(--mono); letter-spacing: -0.01em; color: var(--text-3); }
+.app-main .app-request-title span { color: var(--paper); }
+.app-intro, .app-onboard-forms { min-width: 0; }
+.app-intro > p:not(.app-kicker) { overflow-wrap: anywhere; }
+.app-link .app-calldata { max-height: 96px; overflow: auto; overflow-wrap: anywhere; }
+.app-link > span { flex: none; font: 10px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); width: 36px; }
+.app-external { display: grid; gap: 14px; }
+.app-external .app-fine { margin: 0; }
+.app-manual { border-top: 1px solid var(--line); padding-top: 12px; }
+.app-manual summary { cursor: pointer; font: 12px var(--mono); color: var(--text-2); }
+.app-manual summary:hover { color: var(--cyan); }
+.app-manual[open] { display: grid; gap: 10px; }
+.app-manual[open] > p { margin: 10px 0 0; }
+
+/* Guardians: list, threshold, approval progress */
+.app-geditor { display: grid; gap: 10px; }
+.app-glist { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.app-glist li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font: 13px var(--mono); min-width: 0; }
+.app-glist li > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-glist li .app-fine { margin: 0; flex: none; }
+.app-glist li.is-approved .app-fine { color: var(--cyan); }
+.app-gadd { gap: 8px; }
+.app-gadd .app-input { flex: 1; min-width: 0; }
+.app-threshold { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
+.app-threshold label { font: 600 12px var(--mono); color: var(--paper); }
+.app-threshold select { height: 40px; font-size: 13px; }
+.app-gprogress { display: grid; gap: 10px; margin-top: 4px; }
+.app-gprogress > .app-fine { margin: 0; }
+.app-gbar { display: flex; gap: 4px; }
+.app-gbar span { flex: 1; height: 6px; background: var(--line); transition: background 0.3s; }
+.app-gbar span.is-on { background: var(--cyan); }
+.app-guardian-cell { display: grid; gap: 2px; }
+.app-guardian-cell b { font: 600 11px var(--mono); color: var(--text-2); }
+.app-gadd .button { height: 46px; padding: 0 20px; }

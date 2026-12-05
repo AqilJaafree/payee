@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { encodeFunctionData, keccak256, toHex, type Address, type Hex } from "viem";
+import { encodeAbiParameters, encodeFunctionData, keccak256, toHex, type Address, type Hex } from "viem";
 import { accountAbi, factoryAbi } from "./abi";
 import { accountFactory, publicClient } from "./chain";
-import { signWithPasskey, type Passkey } from "./passkey";
+import { labelOfHandle, signWithPasskey, type Passkey } from "./passkey";
 
 export type Call = { target: Address; value: bigint; data: Hex };
 
@@ -45,16 +45,17 @@ export const wallet = {
     return publicClient.readContract({ address: needFactory(), abi: factoryAbi, functionName: "addressOf", args: [label, key.x, key.y] });
   },
   async state(account: Address) {
-    const read = <F extends "label" | "guardian" | "nonce" | "keyX" | "credentialId" | "recoveryDelay" | "pendingRecovery">(functionName: F) =>
+    const read = <F extends "label" | "guardians" | "threshold" | "nonce" | "keyX" | "credentialId" | "recoveryDelay" | "pendingRecovery">(functionName: F) =>
       publicClient.readContract({ address: account, abi: accountAbi, functionName } as never) as Promise<unknown>;
-    const [label, guardian, nonce, keyX, credentialId, recoveryDelay, pending, balance, block] = await Promise.all([
-      read("label"), read("guardian"), read("nonce"), read("keyX"), read("credentialId"), read("recoveryDelay"), read("pendingRecovery"),
+    const [label, guardians, threshold, nonce, keyX, credentialId, recoveryDelay, pending, balance, block] = await Promise.all([
+      read("label"), read("guardians"), read("threshold"), read("nonce"), read("keyX"), read("credentialId"), read("recoveryDelay"), read("pendingRecovery"),
       publicClient.getBalance({ address: account }),
       publicClient.getBlock(),
     ]);
     return {
       label: label as string,
-      guardian: guardian as Address,
+      guardians: guardians as readonly Address[],
+      threshold: Number(threshold),
       nonce: nonce as bigint,
       keyX: keyX as Hex,
       credentialId: credentialId as Hex,
@@ -65,6 +66,14 @@ export const wallet = {
       chainTime: Number(block.timestamp),
       readAt: Math.floor(Date.now() / 1000),
     };
+  },
+  /** Which guardians approve moving `account` to `key` this round. */
+  async approvalsFor(account: Address, guardians: readonly Address[], key: Passkey): Promise<Address[]> {
+    const h = recoveryKeyHash(key);
+    const of = await Promise.all(
+      guardians.map((g) => publicClient.readContract({ address: account, abi: accountAbi, functionName: "approvalOf", args: [g] })),
+    );
+    return guardians.filter((_, i) => of[i].toLowerCase() === h.toLowerCase());
   },
   /** Name of a Payee wallet at `addr`, or null if it isn't one. */
   async nameOf(addr: Address): Promise<string | null> {
@@ -80,6 +89,16 @@ export const wallet = {
   },
 };
 
+/** Most guardians a wallet can have (`PayeeAccount.MAX_GUARDIANS`). */
+export const MAX_GUARDIANS = 7;
+
+/** The default threshold: a two-thirds supermajority, rounded up (1 of 1, 2 of 2, 2 of 3, 3 of 4, 4 of 5). */
+export const supermajority = (n: number) => (n === 0 ? 0 : Math.ceil((2 * n) / 3));
+
+/** `PayeeAccount.recoveryKeyHash`, computed locally. */
+export const recoveryKeyHash = (k: Passkey) =>
+  keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "bytes32" }, { type: "bytes32" }], [k.x, k.y, keccak256(k.credentialId)]));
+
 /** Accepts `alice`, `alice.wallet.payee.eth` or `0x…`. */
 export async function resolveRecipient(input: string): Promise<{ address: Address; name: string | null }> {
   const v = input.trim().toLowerCase();
@@ -92,8 +111,8 @@ export async function resolveRecipient(input: string): Promise<{ address: Addres
 
 // ------------------------------------------------------------------ writes (passkey signs, relayer submits)
 
-export async function createWallet(label: string, key: Passkey, guardian: Address | null) {
-  const { hash, account } = await relay({ action: "create", label, ...key, guardian: guardian ?? "0x0000000000000000000000000000000000000000" });
+export async function createWallet(label: string, key: Passkey, guardians: Address[], threshold: number) {
+  const { hash, account } = await relay({ action: "create", label, ...key, guardians, threshold });
   await confirm(hash);
   return { hash, account: account! };
 }
@@ -117,9 +136,10 @@ export async function execute(account: Address, credentialId: Hex, calls: Call[]
 export const selfCall = (account: Address, data: Hex): Call => ({ target: account, value: 0n, data });
 
 export const encode = {
-  setGuardian: (g: Address) => encodeFunctionData({ abi: accountAbi, functionName: "setGuardian", args: [g] }),
+  setGuardians: (g: Address[], threshold: number) => encodeFunctionData({ abi: accountAbi, functionName: "setGuardians", args: [g, threshold] }),
   cancelRecovery: () => encodeFunctionData({ abi: accountAbi, functionName: "cancelRecovery" }),
-  startRecovery: (k: Passkey) => encodeFunctionData({ abi: accountAbi, functionName: "startRecovery", args: [k.x, k.y, k.credentialId] }),
+  approveRecovery: (k: Passkey) => encodeFunctionData({ abi: accountAbi, functionName: "approveRecovery", args: [k.x, k.y, k.credentialId] }),
+  revokeApproval: () => encodeFunctionData({ abi: accountAbi, functionName: "revokeApproval" }),
 };
 
 export async function finishRecovery(account: Address) {
@@ -132,12 +152,13 @@ export async function finishRecovery(account: Address) {
 export async function signIn() {
   const { credentialId, userHandle } = await signWithPasskey(keccak256(toHex(crypto.getRandomValues(new Uint8Array(32)))));
   if (!userHandle) throw new Error("This passkey doesn't name a wallet.");
-  const account = await wallet.accountOf(userHandle);
-  if (!account) throw new Error(`${userHandle}.wallet.payee.eth isn't registered.`);
+  const label = labelOfHandle(userHandle);
+  const account = await wallet.accountOf(label);
+  if (!account) throw new Error(`${label}.wallet.payee.eth isn't registered.`);
   const onChain = (await publicClient.readContract({ address: account, abi: accountAbi, functionName: "credentialId" })) as Hex;
   if (onChain.toLowerCase() !== credentialId.toLowerCase())
     throw new Error("This passkey no longer controls the wallet (it was replaced by a recovery).");
-  return { label: userHandle, account, credentialId };
+  return { label, account, credentialId };
 }
 
 /** Current chain time estimated from a state read; what `finishRecovery` will be checked against. */
