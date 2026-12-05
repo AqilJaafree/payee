@@ -181,9 +181,9 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 ## 5. Acceptance criteria (gate: Sat Dec 5, 12:00 KL)
 
 - [x] 1. `payeeAddress` (browser) = `PayeeFactory.addressOf` (Sepolia) = ENS `addr` of `<host>.vault.payee.eth`, for a new host (`services` → `npm run acceptance`, check 1)
-- [ ] 2. Sepolia USDC payment settled by our facilitator to an undeployed vault on Etherscan
-- [ ] 3. `payeeFetch()` pays the honest seller's vault (Etherscan) and prints the API response
-- [ ] 4. DNS switch: plain buyer pays attacker, `payeeFetch()` throws `PAYTO_MISMATCH` with no tx; redirect: plain pays, `payeeFetch()` throws `REDIRECT_HOST_CHANGED`; agent trace shows refusals, `NOT_ADOPTED` skip, final payment
+- [x] 2. Sepolia USDC payment settled by our facilitator to an undeployed vault on Etherscan (`0xdfe1…283c`, gas paid by FACILITATOR; vault `0x1758…653b` still has no code)
+- [x] 3. `payeeFetch()` pays the honest seller's vault (Etherscan) and prints the API response (`0x2666…7f24` to the `nizarsyahmi37.com` vault, API response printed) (sellers run on this machine with the hosts mapped to local ports, not public DNS yet)
+- [x] 4. DNS switch: plain buyer pays attacker, `payeeFetch()` throws `PAYTO_MISMATCH` with no tx; redirect: plain pays, `payeeFetch()` throws `REDIRECT_HOST_CHANGED`; agent trace shows refusals, `NOT_ADOPTED` skip, final payment (plain paid the attacker `0x41d8…f8d6`, payee refused `PAYTO_MISMATCH`; redirect: plain paid `0x416d…a5b2`, payee refused `REDIRECT_HOST_CHANGED`; agent skipped both and paid the verified vault) (sellers run on this machine with the hosts mapped to local ports, not public DNS yet)
 - [ ] 5. RPC blocked: still refuses with `PAYTO_MISMATCH_UNVERIFIED` (strict) (passes locally: `check.test.ts`)
 - [ ] 6. Step 4 verdict stored; hash = `id`; evidence has the saved 402 (passes locally: `services/verdicts/`, `/live` shows id ✓)
 - [x] 7. DNSSEC claim on a team domain opens a challenge; `finalizeClaim` after the window makes `ownerOf` = claimant (`nizarsyahmi37.com` on Sepolia: claim `0x308f…0f0d`, finalise `0x8027…f0be`; README → Claims)
