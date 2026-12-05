@@ -22,6 +22,12 @@
       "tx": "0xcc1d60e265805811147b3a98fcabc187ce332238ae1dd0340e08f73544e97de9",
       "link": "https://sepolia.etherscan.io/tx/0xcc1d60e265805811147b3a98fcabc187ce332238ae1dd0340e08f73544e97de9",
       "at": "2026-12-06T04:39:50.589Z"
+    },
+    "finalizeClaim": {
+      "ok": true,
+      "tx": "0xf0c025e723df7cd2b7962ef20a11029c882c506d721356631478d1fd3817a816",
+      "link": "https://sepolia.etherscan.io/tx/0xf0c025e723df7cd2b7962ef20a11029c882c506d721356631478d1fd3817a816",
+      "at": "2026-12-06T04:56:07.051Z"
     }
   }
 }
