@@ -276,7 +276,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.2-bloxchain, which extends v1.1) asks 
 
 - [x] TRS-1 Mint the treasury Account (Owner, Operator, Broadcaster) (0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c from TREASURY_OWNER; operator TREASURY_OPERATOR, broadcaster BLOX_BROADCASTER; `npm run blox:treasury -- setup`)
 - [x] TRS-2 Whitelist `PayeeFactory.claim`, `PayeeVault.requestWithdraw` / `cancelWithdraw` / `executeWithdraw`; outside payouts held for review (operator signs claim / finalizeClaim / executeWithdraw / cancelWithdraw; requestWithdraw and USDC.transfer are request-only for the operator, approved or cancelled by the owner after 1 day, because their recipient is free)
-- [ ] TRS-3 TXT `_payee.<team host>` = `payee=<treasury>`; claim through the Account; finalise; `ownerOf(host) == treasury` (B5) (waiting on TXT `_payee.treasury.nizarsyahmi37.com` = `payee=0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c`; then `npm run blox:treasury -- claim`, and `-- finalize` after 15 min)
+- [x] TRS-3 TXT `_payee.<team host>` = `payee=<treasury>`; claim through the Account; finalise; `ownerOf(host) == treasury` (B5) (claim 0xcc1d60e2…7de9 and finalise 0xf0c025e7…a816, both signed by the operator through the Account; ownerOf(treasury.nizarsyahmi37.com) = 0xEeFAB256…066c)
 - [ ] TRS-4 Seller's ERC-8004 agent wallet linked to the same vault (VLT-4) (after TRS-3)
 
 ### 9.5 Off-chain [M unless marked]
@@ -311,7 +311,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.2-bloxchain, which extends v1.1) asks 
 - [x] B2. Buyer Account from the official factory; roles and guards match
 - [x] B3. `PayeeRouter` deployed, verified, tests pass
 - [x] B4. A1, R1, R2, R3, H1 on Sepolia with links; no USDC moves in rejections (all in services/blox/runs/sepolia.json)
-- [ ] B5. [S] Treasury owns a claimed vault; S1 on hold (S1 on hold ✓; the claim waits on the TXT record)
+- [x] B5. [S] Treasury owns a claimed vault; S1 on hold (acceptance B5 PASS)
 - [x] B6. [S] H2, H3, R4 on Sepolia
 - [x] B7. Verdicts for R2 and R3 recompute to their `id` (both recompute)
 - [ ] B8. `FEEDBACK.md`, form, write-up note (FEEDBACK.md written; the form and the write-up note are yours to send)
@@ -332,7 +332,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.2-bloxchain, which extends v1.1) asks 
 - [x] QB2 viem compatibility (compatible)
 - [x] QB3 `string`-argument schemas (supported: `payHost(string,…)` registers and runs)
 - [x] QB4 Request-only role on the time-locked path (works: the agent holds only EXECUTE_TIME_DELAY_REQUEST on payHostHeld; H1)
-- [ ] QB5 Account as claimant (answered by TRS-3 once the TXT record is up; the Account already registers `claim(string,(bytes,bytes)[],address)`, so tuple-array schemas work)
+- [x] QB5 Account as claimant (yes: the treasury Account claimed and owns treasury.nizarsyahmi37.com; `claim(string,(bytes,bytes)[],address)` registers as a schema)
 
 ## Not in this build (for reference)
 

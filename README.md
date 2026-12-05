@@ -186,7 +186,7 @@ The Payee check runs in the buyer's software. If the agent is compromised, so is
 
 The R2 and R3 verdict files are in [services/blox/runs/verdicts/](services/blox/runs/verdicts/). Each has a `chain` step that points at the inner outcome, and each recomputes to its `id`.
 
-**The seller side.** A vault can also be owned by a governed account. The treasury Account's operator claims the host, finalises the claim and runs withdrawals the owner already approved. Anything that could send money somewhere new waits a day for the owner: a `requestWithdraw`, whose recipient is free, and any USDC payout. The claim of `treasury.nizarsyahmi37.com` waits on its TXT record (`npm run blox:treasury -- claim`).
+**The seller side.** A vault can also be owned by a governed account. The treasury Account's operator claims the host, finalises the claim and runs withdrawals the owner already approved. Anything that could send money somewhere new waits a day for the owner: a `requestWithdraw`, whose recipient is free, and any USDC payout. The treasury Account claimed `treasury.nizarsyahmi37.com` this way and owns its vault ([claim](https://sepolia.etherscan.io/tx/0xcc1d60e265805811147b3a98fcabc187ce332238ae1dd0340e08f73544e97de9), [finalise](https://sepolia.etherscan.io/tx/0xf0c025e723df7cd2b7962ef20a11029c882c506d721356631478d1fd3817a816)).
 
 **One deviation.** A 1-day lock can't elapse before submission. So the starting budget (2 USDC) and routine limit (1 USDC) were set once by an owner-signed meta-transaction, and that permission was then removed. From then on both change only on the time-locked path; a raise to 2 USDC is pending.
 
@@ -299,7 +299,7 @@ Bloxchain's own contracts come from the official catalog (createx-v1.1.0) in `@b
 | Contract | Address | Notes |
 | --- | --- | --- |
 | PayeeRouter | [`0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A`](https://sepolia.etherscan.io/address/0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A) | Sourcify exact match; reads PayeeFactory above |
-| Treasury Account (`BasicAccount` clone) | [`0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c`](https://sepolia.etherscan.io/address/0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c) | seller side; will own `treasury.nizarsyahmi37.com`'s vault [`0x282E…2E50`](https://sepolia.etherscan.io/address/0x282E3962A5B1b54FEB377db958f73D821c0F2E50) once claimed |
+| Treasury Account (`BasicAccount` clone) | [`0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c`](https://sepolia.etherscan.io/address/0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c) | seller side; owns `treasury.nizarsyahmi37.com`'s vault [`0x282E…2E50`](https://sepolia.etherscan.io/address/0x282E3962A5B1b54FEB377db958f73D821c0F2E50) |
 | Buyer Account (`BasicAccount` clone) | [`0x9b81C99D1dFB84b5f6aA501008E41792884749A9`](https://sepolia.etherscan.io/address/0x9b81C99D1dFB84b5f6aA501008E41792884749A9) | from the official BasicFactory [`0xd0b7…8da8`](https://sepolia.etherscan.io/address/0xd0b7fb73518a6f02a06213c909ecb9f410c48da8); time-lock 1 day; `@bloxchain/contracts` 2.0.0, `@bloxchain/sdk` 2.0.2 |
 
 ### Demo parameters

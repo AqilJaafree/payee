@@ -42,7 +42,7 @@ Every transaction is listed in [services/blox/runs/sepolia.json](services/blox/r
 | QB2: does the SDK work with viem 2.58.10? | Yes. No separate lockfile needed. | Peer range, plus all runs |
 | QB3: can a function with a `string` argument be registered? | Yes. `payHost(string,address,address,uint256,bytes32)` registers and runs. | A1 on Sepolia |
 | QB4: can a role hold only the time-locked request action? | Yes. The agent holds only `EXECUTE_TIME_DELAY_REQUEST` on `payHostHeld`. | H1 on Sepolia |
-| QB5: can an Account be the claimant of a Payee vault? | Set up, not yet run. The treasury Account registers `claim(string,(bytes,bytes)[],address)` (tuple-array schemas work); the claim waits on a DNS TXT record. | Treasury Account on Sepolia |
+| QB5: can an Account be the claimant of a Payee vault? | Yes. The treasury Account claimed `treasury.nizarsyahmi37.com` (operator-signed meta-transactions for `claim` and `finalizeClaim`) and owns its vault. `claim(string,(bytes,bytes)[],address)` registers as a schema, so tuple-array arguments work. | Treasury Account on Sepolia |
 
 ## Things that cost us time
 
