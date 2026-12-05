@@ -7,6 +7,7 @@ import { ThemeToggle } from "../theme-toggle";
 
 const LINKS = [
   { href: "/vault", label: "Vaults" },
+  { href: "/live", label: "Live" },
   { href: "/dashboard", label: "Wallet" },
   { href: "/recover", label: "Recover" },
   { href: "/admin", label: "Admin" },

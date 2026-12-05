@@ -641,6 +641,11 @@ h1 > span { color: var(--cyan); }
 .button.app-danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 .button.app-danger:disabled { opacity: 0.45; cursor: not-allowed; }
 
+/* Live (/live) */
+.app-live-intro { margin: 12px 0 28px; max-width: 760px; }
+.app-events-wide li { grid-template-columns: 270px minmax(0, 1fr) auto; }
+@media (max-width: 640px) { .app-events-wide li { grid-template-columns: 1fr auto; } }
+
 /* Vaults (/vault) */
 .app-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 640px) { .app-grid-2 { grid-template-columns: 1fr; } }
