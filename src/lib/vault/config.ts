@@ -12,6 +12,14 @@ export const agentRegistry = (process.env.NEXT_PUBLIC_ERC8004_IDENTITY ||
   (chain.id === 11155111 ? "0x8004A818BFB912233c491871b3d84c89A494BD9e" : undefined)) as Address | undefined;
 /** PayeeNames: writes real ENSv2 subnames so wallets and vaults show in the ENS app. */
 export const payeeNames = (process.env.NEXT_PUBLIC_PAYEE_NAMES || undefined) as Address | undefined;
+/**
+ * [Bloxchain] PayeeRouter (RTR-1) and the demo's governed buyer Account (ACC-2). Bloxchain's own contracts are
+ * never listed here: scripts read them from @bloxchain/contracts' official-deployed-addresses.json.
+ */
+export const payeeRouter = (process.env.NEXT_PUBLIC_PAYEE_ROUTER ||
+  (chain.id === 11155111 ? "0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A" : undefined)) as Address | undefined;
+export const buyerAccount = (process.env.NEXT_PUBLIC_BLOX_BUYER_ACCOUNT ||
+  (chain.id === 11155111 ? "0x9b81C99D1dFB84b5f6aA501008E41792884749A9" : undefined)) as Address | undefined;
 export const vaultsLive = !!(vaultFactory && vaultInitCodeHash);
 export const vaultParent = `vault.${process.env.NEXT_PUBLIC_ENS_PARENT || "payee"}.eth`;
 export const network = `eip155:${chain.id}`;
