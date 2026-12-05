@@ -146,6 +146,34 @@ describe("reason codes (6.5), one test each", () => {
   });
 });
 
+describe("[Bloxchain] payee-onchain entries (BLX-5)", () => {
+  const ROUTER = "0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A";
+  const onchain = (payTo: string) => ({ scheme: "payee-onchain", payTo, extra: { router: ROUTER, requestId: `0x${"ab".repeat(32)}` } });
+
+  test("matched like exact when payTo is the host's vault", async () => {
+    const r = await check(base({ paymentRequired: pr(onchain(vault(HOST))) }));
+    assert.equal(r.reason, "OK");
+    assert.deepEqual(r.accepts.map((a) => a.scheme), ["payee-onchain"]);
+  });
+
+  test("refused like exact when payTo is someone else", async () => {
+    const r = await check(base({ paymentRequired: pr(onchain(ATTACKER)) }));
+    assert.equal(r.reason, "PAYTO_MISMATCH");
+    assert.equal(r.result, "fail");
+  });
+
+  test("next to exact: only the entries that pay the vault survive, whatever their scheme", async () => {
+    const r = await check(base({ paymentRequired: pr({ payTo: vault(HOST) }, onchain(ATTACKER), onchain(vault(HOST))) }));
+    assert.equal(r.result, "pass");
+    assert.deepEqual(r.accepts.map((a) => `${a.scheme}:${a.payTo}`), [`exact:${vault(HOST)}`, `payee-onchain:${vault(HOST)}`]);
+  });
+
+  test("the router in extra is never read for the decision", async () => {
+    const r = await check(base({ paymentRequired: pr({ ...onchain(vault(HOST)), extra: { router: ATTACKER } }) }));
+    assert.equal(r.reason, "OK", "the check compares payTo only; the router enforces the same rule on chain");
+  });
+});
+
 describe("rules", () => {
   test("host comes only from requestUrl, never resource.url", async () => {
     // The attacker returns its own domain's vault and names that domain in resource.url.
