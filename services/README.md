@@ -6,6 +6,7 @@ Scripts and demo actors. Keys live in `.env.keys` (git-ignored, mode 600; `npm r
 | --- | --- |
 | `npm run keys` | Generate the demo keys; writes `.env.keys` and `keys.addresses.json` |
 | `npm run proof -- <host>` | Record a DNSSEC proof of `_payee.<host>` TXT into `proofs/<host>/` |
+| `npm run acceptance` | Read-only checks against Sepolia for acceptance 1, 10 (non-magic signature), 11 (no owner/admin/proxy; ENS roles left after RES-5) and 12 (`SHARED_HOST`). No key, no transaction. `RPC_URL` optional |
 | `npm run facilitator` | FCL-4: an x402 facilitator in process (`/supported`, `/verify`, `/settle`) for `exact` on one chain. Gas from `FACILITATOR` |
 | `npm run seller` | DEMO-1: an ordinary x402 seller whose `payTo` is `payeeAddress(SELLER_HOST)`. `REDIRECT_TO` makes it 302 instead (DEMO-7) |
 | `npm run attacker` | DEMO-2: the same seller asking to be paid to `ATTACKER` |
