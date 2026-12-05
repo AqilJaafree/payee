@@ -46,7 +46,7 @@ initCode           = 0x602c3d8160093d39f3 ‖ 0x3d3d3d3d363d3d37363d73 ‖ imple
 
 | Chain | `factory` | `initCodeHash` |
 | --- | --- | --- |
-| Sepolia (demo: 15-minute window, 60-second withdraw delay) | `0xec9E37B1Fc22C3472593d443141621B6343Fb4e7` (not deployed yet) | `0x7574370b67178bdc7497e70fc2669e1ba855392908558674206e076fafcff718` |
+| Sepolia (demo: 15-minute window, 60-second withdraw delay) | `0xec9E37B1Fc22C3472593d443141621B6343Fb4e7` (deployed, block 12273790) | `0x7574370b67178bdc7497e70fc2669e1ba855392908558674206e076fafcff718` |
 
 ## 4. Inputs
 
