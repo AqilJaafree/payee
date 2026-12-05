@@ -20,6 +20,9 @@ export const payeeRouter = (process.env.NEXT_PUBLIC_PAYEE_ROUTER ||
   (chain.id === 11155111 ? "0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A" : undefined)) as Address | undefined;
 export const buyerAccount = (process.env.NEXT_PUBLIC_BLOX_BUYER_ACCOUNT ||
   (chain.id === 11155111 ? "0x9b81C99D1dFB84b5f6aA501008E41792884749A9" : undefined)) as Address | undefined;
+/** [Bloxchain] The seller treasury Account (TRS-1), owner of treasury.nizarsyahmi37.com's vault. */
+export const treasuryAccount = (process.env.NEXT_PUBLIC_BLOX_TREASURY_ACCOUNT ||
+  (chain.id === 11155111 ? "0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c" : undefined)) as Address | undefined;
 export const vaultsLive = !!(vaultFactory && vaultInitCodeHash);
 export const vaultParent = `vault.${process.env.NEXT_PUBLIC_ENS_PARENT || "payee"}.eth`;
 export const network = `eip155:${chain.id}`;

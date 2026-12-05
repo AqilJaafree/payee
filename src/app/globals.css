@@ -538,6 +538,10 @@ h1 > span { color: var(--cyan); }
 .app-pill { display: inline-block; padding: 3px 8px; font: 600 10px var(--mono); letter-spacing: 0.08em; border: 1px solid; }
 .app-pill.is-ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 50%, transparent); }
 .app-pill.is-warn { color: #e8b04a; border-color: color-mix(in srgb, #e8b04a 50%, transparent); }
+.app-held { display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.app-held:last-child { border-bottom: 0; }
+.app-held > div:first-child { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.app-held p { margin: 0; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 900px) {
