@@ -4,6 +4,8 @@
 
 Payee lets an AI agent pay a website without trusting the website to say where the money goes. The payment address is computed from the domain the agent chose to call, so there is no published address for an attacker to replace.
 
+**The rule, in one sentence:** a payment for a request to a host may go only to `payeeAddress(host)`, an address the buyer computes from the host it chose to call. The full rule, normalisation, reason codes and verdict format are in [docs/SPEC.md](docs/SPEC.md), so anyone can implement it without our code.
+
 We're building this at ETHGlobal Agentic Markets (Dec 3–10, 2026; hacking Dec 4–7). This document explains the idea, how it works between agents (tested end to end with the official x402 libraries), the demo, and the limits we know about. Feedback is welcome; the questions we most want answered are at the end.
 
 ---
@@ -47,6 +49,8 @@ Using a standard Ethereum feature (CREATE2), we derive a smart-contract "vault" 
 None of the building blocks is new: addresses derived in advance, addresses tied to an identity (like wallets tied to an email address), DNS proofs on-chain, time-locks. What's new is putting them together so **the domain itself is the payee** for agent payments.
 
 **Why one address per domain, and not one registry with one shared escrow?** Because of what x402 payments look like. The payment request names a bare address, and the USDC transfer the agent signs carries no memo. A single shared escrow couldn't tell which domain a payment was for. So each domain needs its own address, and computing it from the name, with nothing stored, is what gives both the offline check and payment before the domain joins.
+
+**Why not publish the address in a DNS record (`x402payto1`)?** The difference is time, not whether a fetch is needed. With a DNS payout record, whoever controls the domain's DNS at the moment of payment is paid, at once. With a claimed Payee vault, a hijacker has to hold the domain for the whole challenge window, in public, while the real owner can contest it with a fresher proof. A first claim has no defender, though, and a long enough hijack still wins.
 
 ## How it works
 
@@ -134,13 +138,95 @@ Agent A (the buyer) wants a weather forecast from Agent B (the seller), which ch
 
 We think of this as a public good with paid conveniences around it. The check is free, open source and offline; a security standard only works if nobody has to pay or trust a company to use it. Revenue would come from claim relays (we build the proof and pay the gas), hosted status APIs, monitoring for marketplaces, and alerts when someone challenges a domain you own: a challenge only protects an owner who notices it. Long term, the rule belongs in the x402 standard, agent frameworks and wallets; a startup can ship the reference implementation.
 
+## Architecture
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| `PayeeFactory` | `contracts/src/PayeeFactory.sol` | Every host's vault address (CREATE2, salt `keccak256(host)`). Claims, defences and finalising with DNSSEC proofs through ENS's on-chain DNSSEC oracle. No owner, no upgrades, no pause. |
+| `PayeeVault` | `contracts/src/PayeeVault.sol` | Receives ETH and tokens before and after deployment. Time-locked withdrawals by the current owner, which the guardian can veto. Restricted ERC-1271, used only for the ERC-8004 agent wallet link. |
+| `PayeeVaultResolver` | `contracts/src/PayeeVaultResolver.sol` | ENS wildcard resolver: `<host>.vault.payee.eth` → the host's vault, for every host. |
+| `PayeeVerifier` | `contracts/src/PayeeVerifier.sol` | The rule for contracts: `check(host, payTo)` and `checkAgent(…)`. |
+| `PayeeAccountFactory`, `PayeeAccount` | `contracts/src/` | Passkey wallets named `<name>.wallet.payee.eth`, with guardian recovery. |
+| `@payee/verify` | `packages/verify` | The check (TypeScript, depends only on viem): host normalisation, `payeeAddress`, reason codes, verdicts. |
+| `@payee/fetch` | `packages/fetch` | `payeeFetch()`: the x402 fetch client with the check underneath, before any signature. A2A and MCP guards. |
+| Claim app | `src/app` (Next.js) | `/vault` lookup, DNSSEC claim built in the browser, owner tools, agent link. `/live` feed, passkey wallet, recovery, admin. |
+| Demo actors | `services/demo` | Facilitator, sellers, attacker, buyers, the budgeted agent, an events server, and a rehearsal on a Sepolia fork. |
+
+**Setup.** See [docs/SETUP.md](docs/SETUP.md) (keys, deploys, ENS), [contracts/README.md](contracts/README.md) (tests, deploys, using the contracts directly), [packages/README.md](packages/README.md) and [services/README.md](services/README.md). The whole demo runs locally with `anvil --fork-url <sepolia> --port 8546` and `cd services && npm run rehearse`.
+
+## Window lengths
+
+| | Real design | This build |
+| --- | --- | --- |
+| Challenge window for a change of owner | `max(14 days, V + 1 day)`, where `V` is how long the TLD's DS signature lasts (about 7 days on `.com`, about 36 days on `.uk`) | **15 minutes**, fixed, so the demo can run it live |
+| Withdraw delay | 24 hours | **60 seconds** |
+| Wallet recovery delay | 2 days | a few minutes |
+
+The demo values are set at deployment (`WINDOW`, `WITHDRAW_DELAY`, `RECOVERY_DELAY`) and can't be changed afterwards. A production deployment is a different factory at a different address.
+
+## Prior art
+
+None of the parts is new. What we claim is only the combination: an address computed from the domain the buyer chose, money that waits there before the domain joins, and ownership that follows signed DNS over a public window.
+
+| Project | What it does | How Payee differs |
+| --- | --- | --- |
+| GuardRail Pay and other payee checkers (x402 Doctor, vet402) | Refuse a `payTo` that doesn't match an address stored somewhere | Nothing is stored: the address is computed from the host, so there is no record to replace, and honest payments need no lookup |
+| `x402payto1` (DNS payout record draft) | The seller publishes its payout address in DNS | A DNS hijack pays out at once. A claimed vault makes a hijack last the window, in public, contestable |
+| ethereum/ERCs#2132 (payee verification draft) | Binds a payee address to an agent identity with a signed binding | Needs the seller to register a binding first. Payee works for every domain, with nothing registered |
+| ZK Email | An email identity gets a claimable address | Same idea for domains, with DNSSEC instead of email signatures |
+| Drips | Funds wait for a code repository until its owner claims it | Same idea for domains and agent payments |
+| ENS gasless DNSSEC (ENSIP-17) | DNS names resolve in ENS through records in DNS | Payee proves DNSSEC on-chain to decide who owns a vault, and derives the address rather than reading it from DNS |
+
+## Claims
+
+Only what the build shows. Each claim names its evidence. Sepolia explorer links are added once the contracts are deployed there (see [CHECKLIST.md](CHECKLIST.md)).
+
+| Claim | Evidence |
+| --- | --- |
+| The browser, the contracts and the TypeScript library compute the same vault address for a host | Shared vectors: `contracts/test/Vectors.t.sol`, `packages/verify/test/vectors.test.ts` |
+| A payment to an undeployed vault settles through a standard x402 facilitator | `services` rehearsal on a Sepolia fork (scenario 4) |
+| The standard x402 client pays an attacker after a cross-host redirect; `payeeFetch()` refuses with nothing signed | `packages/fetch/test/fetch.test.ts` (PF-3); rehearsal scenario 3 |
+| A swapped `payTo` is refused (`PAYTO_MISMATCH`), and with the RPC blocked still refused (`PAYTO_MISMATCH_UNVERIFIED`) | `packages/verify/test/check.test.ts` |
+| A verdict's id is the hash of its contents, and its evidence is saved first | `check.test.ts`; `/live` recomputes each id |
+| A DNSSEC claim becomes final after the window; a fresher proof defends; stale defences and non-fresh finalising are rejected | `contracts/test/PayeeFactory.t.sol` (synthetic proofs, warped clock); a real `cloudflare.com` proof verified by the Sepolia oracle on a fork |
+| Withdrawals wait the delay, the guardian can cancel, and a change of owner voids old requests | `PayeeFactory.t.sol` |
+| The vault signs only the ERC-8004 agent link, never an arbitrary hash; the real Sepolia Identity Registry (v2.0.0) accepts it | `contracts/test/PayeeAgentLink.t.sol`, including a fork test against `0x8004A818…BD9e` |
+| `<host>.vault.payee.eth` resolves to the vault for any host | `contracts/test/PayeeVaultResolver.t.sol`; resolution through the Universal Resolver on a fork |
+| `*.vercel.app` is refused (`SHARED_HOST`) | `check.test.ts` |
+| The check is offline-fast | `packages/verify/test/perf.test.ts`: offline p99 under 10 ms, status p95 under 1 s |
+
+## CROPS and the walkaway test
+
+The Ethereum Foundation names four properties not to trade off. Its walkaway test asks whether a thing keeps working if its builders disappear.
+
+- **Censorship resistance.** Every domain has an address without asking anyone. Claims need only a DNSSEC proof checked on-chain. No Payee contract has an admin, upgrades or a pause. The team gives up the resolver and subregistry roles on `payee.eth`. The check runs locally, so nobody can be refused a check.
+- **Open source and free.** Everything is MIT. The rule is a public spec, and every service is self-hostable with no Payee account.
+- **Privacy.** The offline check sends nothing anywhere. The status check reads one public value from the buyer's own RPC. Verdicts carry no buyer identity. x402 payments themselves are public transfers.
+- **Security.** The check is a hash and a comparison; no language model decides anything. Every refusal can be re-checked from its evidence and pinned block. Fixed delays, no governance.
+
+**Walkaway test.** If we disappeared tomorrow:
+- vault addresses stay computable by anyone;
+- the contracts keep accepting claims, defences and withdrawals;
+- ENS keeps resolving through a resolver nobody controls;
+- the check keeps working from the spec.
+
+What would stop: our hosted demo, facilitator and relayer. Each can be replaced by anyone running the code in this repo.
+
+## Acknowledgements
+
+ENSign was an idea reference for naming. No ENSign code is used.
+
+## License
+
+MIT, for every file ([LICENSE](LICENSE)). We pledge never to relicense this code under more restrictive terms.
+
 ## What we're honest about
 
 - **Sellers have to adopt it.** Until a seller uses its Payee address, a mismatch only means "not using Payee". Buyers choose whether to refuse or warn.
 - **Claims need DNSSEC.** Many domains don't have it on yet (it's one click on Cloudflare). Domains without it can't claim yet.
 - **Long hijacks still win.** An attacker who holds a domain's DNS for longer than the challenge window (14 days on `.com`) can take the vault. Most real hijacks are fixed within days.
 - **Someone has to be watching.** A challenge only helps if the owner, or a monitor working for them, notices it within the window. If an attacker takes over the account at the DNS provider, the contract has less to go on when ordering proofs, and security rests on the owner recovering the account and defending in time.
-- **The demo's window is not the real one.** The hackathon contract uses a short fixed window so we can show it running. The full design (window scaled per domain ending, guardian extension, handover) is written down, not built.
+- **The demo's window is not the real one.** The hackathon contract uses a fixed 15-minute window so we can show it running. The real window is `max(14 days, V + 1 day)`, scaled per domain ending. That rule, guardian extension and handover are written down, not built.
 - **DNS timestamps are coarse.** Top-level domains re-sign their records anywhere from every few hours to every few weeks, which makes windows longer on some TLDs.
 - **A first claim can't be defended.** If nobody has claimed a domain yet, there's no owner to defend it; only a fresher competing proof can replace a pending claim.
 - **Shared platforms are excluded.** On `*.vercel.app` and similar, the platform controls DNS and could claim every tenant's vault, so we refuse those hosts.
