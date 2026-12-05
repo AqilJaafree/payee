@@ -1,10 +1,27 @@
+<div align="center">
+
 # Payee
 
-**The domain is the payee.**
+**The domain is the payee. AI agents pay a website at an address computed from its domain, so a hijacked server, a redirect or a swapped address can't divert the money.**
+
+[![Live](https://img.shields.io/badge/live-payee.hackathn.xyz-2ea44f?logo=googlechrome&logoColor=white)](https://payee.hackathn.xyz)
+[![Ethereum Sepolia](https://img.shields.io/badge/Ethereum-Sepolia-627eea?logo=ethereum&logoColor=white)](https://sepolia.etherscan.io/address/0xec9E37B1Fc22C3472593d443141621B6343Fb4e7)
+[![x402 v2](https://img.shields.io/badge/payments-x402%20v2-0052ff)](#agent-to-agent-payments)
+[![ENSv2](https://img.shields.io/badge/names-ENSv2-5298ff?logo=ens&logoColor=white)](#how-it-works)
+[![Solidity](https://img.shields.io/badge/contracts-Solidity-363636?logo=solidity&logoColor=white)](contracts)
+[![Next.js](https://img.shields.io/badge/app-Next.js%2016-black?logo=nextdotjs)](src/app)
+[![TypeScript](https://img.shields.io/badge/packages-TypeScript-3178c6?logo=typescript&logoColor=white)](packages)
+[![Status](https://img.shields.io/badge/status-prototype-orange)](#limitations)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![ETHGlobal Agentic Markets](https://img.shields.io/badge/built%20at-ETHGlobal%20Agentic%20Markets-1a1a1a)](https://ethglobal.com)
+
+[Live app](https://payee.hackathn.xyz) · [Specification](docs/SPEC.md) · [Getting started](#getting-started) · [Contracts](#deployments) · [Evidence](#evidence) · [Limitations](#limitations)
+
+</div>
+
+> Sepolia testnet only. The contracts are unaudited prototypes with demo-length windows (a 15-minute challenge window and a 60-second withdraw delay); see [Demo parameters](#demo-parameters).
 
 Payee lets an AI agent pay a website without trusting the website to say where the money goes. The payment address is computed from the domain the agent chose to call, so there is no published address for an attacker to replace.
-
-[Live app](https://payee.hackathn.xyz) · [Specification](docs/SPEC.md) · [Contracts on Sepolia](#deployments) · [Evidence](#evidence) · [Limitations](#limitations)
 
 > **The rule, in one sentence:** a payment for a request to a host may go only to `payeeAddress(host)`, an address the buyer computes from the host it chose to call.
 >
