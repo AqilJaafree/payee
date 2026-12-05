@@ -67,7 +67,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [x] RES-3 [S] Text: `payee.status`, `url`, `description`; for claimed hosts any record the owner set on the vault, including the ENSIP-25 link (key format still PRD Q3)
 - [x] RES-4 ASCII labels only (punycode); others resolve to nothing
 - [x] RES-5 Note: `payee.eth`'s subregistry is an upgradeable `UserRegistry` (UUPS); the upgrade role must be revoked too (it's a root role: the lock revokes all root roles)
-- [ ] RES-5 Set resolver on `vault.` and `wallet.`, then revoke `ROLE_SET_RESOLVER(+_ADMIN)` and `ROLE_SET_SUBREGISTRY(+_ADMIN)` on `payee.eth`, `vault.payee.eth`, `wallet.payee.eth` (you, from `/admin` → ENS setup after deploy; rehearsed on a fork, see docs/SETUP.md §1)
+- [ ] RES-5 Set resolver on `vault.` and `wallet.`, then revoke `ROLE_SET_RESOLVER(+_ADMIN)` and `ROLE_SET_SUBREGISTRY(+_ADMIN)` on `payee.eth`, `vault.payee.eth`, `wallet.payee.eth` (you, from `/admin` → ENS setup after deploy; rehearsed on a fork, see docs/SETUP.md §1) — **Linked Dec 5** (`vault.` / `wallet.` subregistries → PayeeNames registries; names resolve). Revocation deferred until after the hackathon by decision; say so on stage
 - [x] RES-6 Check never reads ENS (confirmed: `@payee/verify` reads only `PayeeFactory.status` and, for agents, the ERC-8004 registry; no ENS call anywhere in `packages/`)
 - [x] Re-run the wildcard fork test with the `vault.` branch before deploying (7.3): Dec 5, both branches through ENS's Universal Resolver via viem, before and after the lock
 
@@ -86,7 +86,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [x] Fund the `RELAYER` key
 - [x] `PayeeWalletResolver`: ENSIP-10 wildcard on `wallet.payee.eth` reading `accountOf(label)`; 6 tests; resolved through the real Sepolia ENSv2 stack on a fork (viem `getEnsAddress`)
 - [x] `/admin` → ENS setup: owner points `wallet.payee.eth` at the resolver from MetaMask
-- [ ] Owner sets `wallet.payee.eth` resolver on Sepolia (after deploy)
+- [x] Owner points `wallet.payee.eth` at Payee on Sepolia (subregistry = PayeeNames wallet registry; `nizarsyahmi37.wallet.payee.eth` resolves through the Universal Resolver, Dec 5)
 - [x] WAL-5 Test: a `payTo` equal to someone's wallet is still `PAYTO_MISMATCH` (with `@payee/verify`) (`packages/fetch/test/fetch.test.ts` and `PayeeAgentLink.t.sol` on chain)
 - [x] WAL-6 Wallet signs only payments whose `payTo` matches the paid host's vault (with `payeeFetch()`) (`packages/fetch/test/fetch.test.ts`, counting signer: no signature on mismatch)
 
@@ -155,7 +155,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [x] DEMO-3 Plain `@x402/fetch` buyer and `payeeFetch()` buyer, fresh keys (`services/demo/buyer.ts`)
 - [ ] DEMO-4 Unclaimed team domain that receives a payment before being claimed live (passes locally; needs the domain)
 - [ ] DEMO-5 Rehearsal: low DNS TTL, buyer resolver we control, valid TLS on attacker (Caddy), fallback video (local rehearsal passes: `npm run rehearse`)
-- [ ] DEMO-6 MetaMask extension on Sepolia sends to `<host>.vault.payee.eth` (Q4 live check)
+- [x] DEMO-6 MetaMask extension on Sepolia sends to `<host>.vault.payee.eth` (Q4 live check) (Dec 5: MetaMask on Sepolia resolved `nizarsyahmi37.com.vault.payee.eth` and sent 0.001 ETH; the vault `0x1314…8c0c` holds it)
 - [ ] DEMO-7 Seller 302s to attacker: plain buyer pays, `payeeFetch()` refuses `REDIRECT_HOST_CHANGED` (main live refusal) (passes locally; needs the domains)
 - [x] DEMO-8 Agent buyer: USDC budget, three sellers cheapest first (redirect → `NOT_ADOPTED` skipped → paid at undeployed vault), trace lines with spend; LLM may plan [C], never decides (`services/demo/agent.ts`)
 
@@ -172,7 +172,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 
 ## 4. Tests (NFR-5)
 
-- [ ] Foundry tests for every requirement ID in section 7
+- [x] Foundry tests for every requirement ID in section 7 (`contracts/README.md` → Requirement coverage; `Requirements.t.sol` fills FAC-3, FAC-10, FAC-11, VLT-1–3, 5–7; spec-only FAC-9/9a not built; RES-6, WAL-6 tested in TS)
 - [x] TS tests for every reason code (`packages/verify/test/check.test.ts`)
 - [x] Shared host-normalisation and address test vectors run in both TS and Solidity (`packages/verify/test/vectors.json`; `vectors.test.ts` and `Vectors.t.sol`)
 - [x] Challenge tests with recorded proofs and a warped clock: fresher defence cancels, stale defence rejected, non-fresh finalise rejected (`PayeeFactory.t.sol`, with synthetic proofs shaped like real ones and the recorded `cloudflare.com` proof verified through the real oracle on a fork)
@@ -180,18 +180,18 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 
 ## 5. Acceptance criteria (gate: Sat Dec 5, 12:00 KL)
 
-- [ ] 1. `payeeAddress` (browser) = `PayeeFactory.addressOf` (Sepolia) = ENS `addr` of `<host>.vault.payee.eth`, for a new host
+- [x] 1. `payeeAddress` (browser) = `PayeeFactory.addressOf` (Sepolia) = ENS `addr` of `<host>.vault.payee.eth`, for a new host (`services` → `npm run acceptance`, check 1)
 - [ ] 2. Sepolia USDC payment settled by our facilitator to an undeployed vault on Etherscan
 - [ ] 3. `payeeFetch()` pays the honest seller's vault (Etherscan) and prints the API response
 - [ ] 4. DNS switch: plain buyer pays attacker, `payeeFetch()` throws `PAYTO_MISMATCH` with no tx; redirect: plain pays, `payeeFetch()` throws `REDIRECT_HOST_CHANGED`; agent trace shows refusals, `NOT_ADOPTED` skip, final payment
 - [ ] 5. RPC blocked: still refuses with `PAYTO_MISMATCH_UNVERIFIED` (strict) (passes locally: `check.test.ts`)
 - [ ] 6. Step 4 verdict stored; hash = `id`; evidence has the saved 402 (passes locally: `services/verdicts/`, `/live` shows id ✓)
-- [ ] 7. DNSSEC claim on a team domain opens a challenge; `finalizeClaim` after the window makes `ownerOf` = claimant
+- [x] 7. DNSSEC claim on a team domain opens a challenge; `finalizeClaim` after the window makes `ownerOf` = claimant (`nizarsyahmi37.com` on Sepolia: claim `0x308f…0f0d`, finalise `0x8027…f0be`; README → Claims)
 - [ ] 8. Attacker claim shows `changePending` on Sepolia; Foundry: fresh defence cancels, stale defence and non-fresh finalise rejected
 - [ ] 9. Pre-claim payment withdrawn after delay; early execution fails; guardian can cancel
-- [ ] 10. `isValidSignature(<arbitrary>)` not magic; `getAgentWallet(agentId)` = seller vault (or rewritten openly) (passes locally on a fork; Sepolia after deploy)
-- [ ] 11. No owner/admin/proxy in factory, vault, resolver, registrar; team holds no resolver/subregistry roles on the three names (role reads)
-- [ ] 12. SDK refuses `*.vercel.app` with `SHARED_HOST`; MetaMask resolves `<new host>.vault.payee.eth` to `payeeAddress(host)`
+- [ ] 10. `isValidSignature(<arbitrary>)` not magic; `getAgentWallet(agentId)` = seller vault (or rewritten openly) (passes locally on a fork; on Sepolia `isValidSignature(<arbitrary>)` = `0xffffffff` on the `nizarsyahmi37.com` vault, `npm run acceptance` check 10; `getAgentWallet` needs an agent linked on Sepolia)
+- [ ] 11. No owner/admin/proxy in factory, vault, resolver, registrar; team holds no resolver/subregistry roles on the three names (role reads) (contracts half passes on Sepolia, `npm run acceptance` 11a; roles half waits for RES-5, 11b)
+- [x] 12. SDK refuses `*.vercel.app` with `SHARED_HOST` (passes, `npm run acceptance` 12a); MetaMask resolves `<new host>.vault.payee.eth` to `payeeAddress(host)` (Dec 5: MetaMask on Sepolia resolved `nizarsyahmi37.com.vault.payee.eth` and sent 0.001 ETH; the vault `0x1314…8c0c` holds it)
 
 ## 6. Submission (by Mon Dec 7, 01:00 KL)
 
@@ -213,7 +213,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [x] Trust assumptions, including "someone has to watch" (11.1)
 - [x] Known limits
 - [x] Prior-art table: GuardRail Pay, `x402payto1`, ZK Email, ethereum/ERCs#2132, Drips, ENS gasless DNSSEC; claim only the combination
-- [ ] Claims table with explorer links, limited to what acceptance proves
+- [x] Claims table with explorer links, limited to what acceptance proves (Sepolia rows for acceptance 1, 7, 10, 11a)
 - [x] CROPS section and walkaway test
 - [x] Acknowledge ENSign as an idea reference (no code used)
 - [x] Root `LICENSE` (MIT) and pledge never to relicense more restrictively
@@ -226,9 +226,9 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 ## 8. Open questions to close
 
 - [ ] Q1 Mainnet parent name: is `payee.eth`'s owner ours, or pick an alternative
-- [ ] Q2 Keyless deterministic deployer on each extra chain
-- [ ] Q3 ENSIP-25 key format for the agent link
-- [ ] Q4 One live MetaMask send once `payee.eth` and the resolver are deployed
+- [x] Q2 Keyless deterministic deployer on each extra chain: `0x4e59…956C` is live on Ethereum, Base, Base Sepolia, Optimism, Arbitrum, Arbitrum Sepolia and Polygon (read Dec 5). The factory also needs a DNSSEC oracle on that chain (only ENS on L1 has one), so other chains need a proof bridge or an oracle deployment first
+- [x] Q3 ENSIP-25 key format for the agent link: `agent-registration[<registry as ERC-7930>][<agentId>]`, any non-empty value (`ensip25Key` in `src/lib/vault/config.ts`, checked against the spec example; the agent panel writes it to the vault, served by the resolver)
+- [x] Q4 One live MetaMask send once `payee.eth` and the resolver are deployed (Dec 5: MetaMask on Sepolia resolved `nizarsyahmi37.com.vault.payee.eth` and sent 0.001 ETH; the vault `0x1314…8c0c` holds it)
 - [ ] Q5 Prior-art check repeated (also x402 issues, ERCs, ENS forum)
 - [ ] Q6 A2A cross-host agent cards: keep strict, label as tradeoff
 - [ ] Q7 Confirm current Brave Rewards rules before citing
