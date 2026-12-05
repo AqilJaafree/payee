@@ -55,10 +55,10 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [x] VLT-1 Receives ETH and USDC before and after deployment
 - [x] VLT-2 `requestWithdraw(token, to, amount)`: owner only (read live from factory); `WITHDRAW_DELAY` 24 h prod, 60 s demo
 - [x] VLT-3 `cancelWithdraw` (owner or guardian), `executeWithdraw` (anyone after delay); auto-cancel on owner change
-- [ ] VLT-4 Restricted ERC-1271: `approveAgentWallet(registry, agentId, deadline)` stores the ERC-8004 digest; `isValidSignature` returns magic only for stored digests
+- [x] VLT-4 Restricted ERC-1271: `approveAgentWallet(registry, agentId, deadline)` stores the ERC-8004 digest; `isValidSignature` returns magic only for stored digests (`contracts/src/PayeeVault.sol`; `PayeeAgentLink.t.sol`)
 - [x] VLT-5 [C] `setText(key, value)`, owner only, for resolver records (per owner epoch: a new owner starts with none)
 - [x] VLT-6 No other fund movement, no admin; events for request, cancel, execute
-- [ ] VLT-7 Behaviour for unclaimed / unwanted funds documented (they stay)
+- [x] VLT-7 Behaviour for unclaimed / unwanted funds documented (they stay) (NatSpec on `PayeeVault`: funds sent before a claim, or never claimed, stay in the vault until an owner withdraws; nobody else can move them)
 
 ### 2.3 `PayeeResolver` (ENS wildcard) [M]
 
@@ -87,24 +87,24 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [x] `PayeeWalletResolver`: ENSIP-10 wildcard on `wallet.payee.eth` reading `accountOf(label)`; 6 tests; resolved through the real Sepolia ENSv2 stack on a fork (viem `getEnsAddress`)
 - [x] `/admin` → ENS setup: owner points `wallet.payee.eth` at the resolver from MetaMask
 - [ ] Owner sets `wallet.payee.eth` resolver on Sepolia (after deploy)
-- [ ] WAL-5 Test: a `payTo` equal to someone's wallet is still `PAYTO_MISMATCH` (with `@payee/verify`)
-- [ ] WAL-6 Wallet signs only payments whose `payTo` matches the paid host's vault (with `payeeFetch()`)
+- [x] WAL-5 Test: a `payTo` equal to someone's wallet is still `PAYTO_MISMATCH` (with `@payee/verify`) (`packages/fetch/test/fetch.test.ts` and `PayeeAgentLink.t.sol` on chain)
+- [x] WAL-6 Wallet signs only payments whose `payTo` matches the paid host's vault (with `payeeFetch()`) (`packages/fetch/test/fetch.test.ts`, counting signer: no signature on mismatch)
 
 ### 2.5 `PayeeVerifier` [S, cut first]
 
-- [ ] VER-1 `check(host, payTo)` → `OK | PAYTO_MISMATCH | NOT_ADOPTED`
-- [ ] VER-2 `checkAgent(registry, agentId, host, payTo)` also requires `getAgentWallet == addressOf(host)`
+- [x] VER-1 `check(host, payTo)` → `OK | PAYTO_MISMATCH | NOT_ADOPTED` (`contracts/src/PayeeVerifier.sol`, deployed by `DeployFactory.s.sol`)
+- [x] VER-2 `checkAgent(registry, agentId, host, payTo)` also requires `getAgentWallet == addressOf(host)` (`PayeeVerifier.checkAgent`)
 
 ### 2.6 ERC-8004 [M, 3-hour box]
 
-- [ ] ERC-1 Use official Sepolia Identity and Reputation registries; record implementation address and version
-- [ ] `setAgentWallet` sequence: `vault.approveAgentWallet` then `IdentityRegistry.setAgentWallet(agentId, vault, deadline, 0x)` within 5 minutes
+- [x] ERC-1 Use official Sepolia Identity and Reputation registries; record implementation address and version (Identity proxy `0x8004A818BFB912233c491871b3d84c89A494BD9e` → impl `0x7274e874ca62410a93bd8bf61c69d8045e399c02`; Reputation proxy `0x8004B663056A597Dffe9eCcC1965A193B7388713` → impl `0x16e0fa7f7c56b9a767e34b192b51f921be31da34`; IdentityRegistry v2.0.0)
+- [x] `setAgentWallet` sequence: `vault.approveAgentWallet` then `IdentityRegistry.setAgentWallet(agentId, vault, deadline, 0x)` within 5 minutes (`/vault` → Agent link; done on a Sepolia fork for agent 11653; fork test in `PayeeAgentLink.t.sol`)
 
 ### 2.7 Deployment
 
 - [ ] Deploy factory, vault implementation, resolver, registrar (and verifier) on Sepolia
 - [ ] Verify all on Etherscan; addresses in README (NFR-4)
-- [ ] `SPDX-License-Identifier: MIT` in every file (OS-2)
+- [x] `SPDX-License-Identifier: MIT` in every file (OS-2)
 
 ## 3. Off-chain (TypeScript, viem)
 
@@ -135,7 +135,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 
 - [x] APP-1 Lookup: host → address (in browser), balance, status, ENS name, explorer links (`/vault`; checked on a Sepolia fork)
 - [ ] APP-2 Claim: show the TXT record, build the DNSSEC proof in the browser (`@ensdomains/dnsprovejs` over DoH), submit `claim`, countdown, `finalizeClaim` (built; DoH runs in the browser; a full claim needs a team domain with the TXT record)
-- [ ] APP-3 Owner tools: request/cancel/execute withdrawals, defend; ERC-8004 link (batched within 5 min); text records [C] (all built except the ERC-8004 link, which waits on VLT-4)
+- [x] APP-3 Owner tools: request/cancel/execute withdrawals, defend; ERC-8004 link (batched within 5 min); text records [C] (all built, ERC-8004 link included)
 - [x] APP-4 README documents doing everything directly against the contracts (`contracts/README.md`, Without the app; commands checked on a fork)
 - [x] Landing page with layout for vault lookup and wallet names (UI only, mocked availability)
 - [x] Wallet names: replace the mocked `checkWalletName` with an on-chain registrar read; wire up registration [S] (`PayeeAccountFactory.available`; `/dashboard` registers; the landing form opens `/vault` or `/dashboard`)
@@ -161,22 +161,22 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 
 ### 3.6 Event stream and live page [S]
 
-- [ ] EVT-1 One typed event stream: factory and vault events, verdicts, refusals
-- [ ] EVT-2 Live page: open challenges with countdowns, defences, withdrawals, refusals linked to verdicts
+- [x] EVT-1 One typed event stream: factory and vault events, verdicts, refusals (`src/lib/vault/events.ts`, `services/demo/verdicts.ts`, `services/demo/events.ts`)
+- [x] EVT-2 Live page: open challenges with countdowns, defences, withdrawals, refusals linked to verdicts (`/live`)
 
 ### 3.7 Spec and disclosure
 
-- [ ] SPEC-3 [M] **Before any public demo:** report the `wrapFetchWithPayment` cross-host redirect privately (GitHub security advisory with fork test); say on stage it was reported
-- [ ] SPEC-1 [S] Rule, normalisation, reason codes and verdict format as a markdown spec in the repo
+- [ ] SPEC-3 [M] **Before any public demo:** report the `wrapFetchWithPayment` cross-host redirect privately (GitHub security advisory with fork test); say on stage it was reported (advisory drafted; you submit it)
+- [x] SPEC-1 [S] Rule, normalisation, reason codes and verdict format as a markdown spec in the repo (`docs/SPEC.md`)
 - [ ] SPEC-2 [S] Comment on x402 #4320 and wg-domain-discovery #17 linking the spec
 
 ## 4. Tests (NFR-5)
 
 - [ ] Foundry tests for every requirement ID in section 7
-- [ ] TS tests for every reason code
-- [ ] Shared host-normalisation and address test vectors run in both TS and Solidity
-- [ ] Challenge tests with recorded proofs and a warped clock: fresher defence cancels, stale defence rejected, non-fresh finalise rejected
-- [ ] Offline check < 10 ms; status check p95 < 1 s with a warm RPC (NFR-3)
+- [x] TS tests for every reason code (`packages/verify/test/check.test.ts`)
+- [x] Shared host-normalisation and address test vectors run in both TS and Solidity (`packages/verify/test/vectors.json`; `vectors.test.ts` and `Vectors.t.sol`)
+- [x] Challenge tests with recorded proofs and a warped clock: fresher defence cancels, stale defence rejected, non-fresh finalise rejected (`PayeeFactory.t.sol`, with synthetic proofs shaped like real ones and the recorded `cloudflare.com` proof verified through the real oracle on a fork)
+- [x] Offline check < 10 ms; status check p95 < 1 s with a warm RPC (NFR-3) (`packages/verify/test/perf.test.ts`)
 
 ## 5. Acceptance criteria (gate: Sat Dec 5, 12:00 KL)
 
@@ -184,12 +184,12 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [ ] 2. Sepolia USDC payment settled by our facilitator to an undeployed vault on Etherscan
 - [ ] 3. `payeeFetch()` pays the honest seller's vault (Etherscan) and prints the API response
 - [ ] 4. DNS switch: plain buyer pays attacker, `payeeFetch()` throws `PAYTO_MISMATCH` with no tx; redirect: plain pays, `payeeFetch()` throws `REDIRECT_HOST_CHANGED`; agent trace shows refusals, `NOT_ADOPTED` skip, final payment
-- [ ] 5. RPC blocked: still refuses with `PAYTO_MISMATCH_UNVERIFIED` (strict)
-- [ ] 6. Step 4 verdict stored; hash = `id`; evidence has the saved 402
+- [ ] 5. RPC blocked: still refuses with `PAYTO_MISMATCH_UNVERIFIED` (strict) (passes locally: `check.test.ts`)
+- [ ] 6. Step 4 verdict stored; hash = `id`; evidence has the saved 402 (passes locally: `services/verdicts/`, `/live` shows id ✓)
 - [ ] 7. DNSSEC claim on a team domain opens a challenge; `finalizeClaim` after the window makes `ownerOf` = claimant
 - [ ] 8. Attacker claim shows `changePending` on Sepolia; Foundry: fresh defence cancels, stale defence and non-fresh finalise rejected
 - [ ] 9. Pre-claim payment withdrawn after delay; early execution fails; guardian can cancel
-- [ ] 10. `isValidSignature(<arbitrary>)` not magic; `getAgentWallet(agentId)` = seller vault (or rewritten openly)
+- [ ] 10. `isValidSignature(<arbitrary>)` not magic; `getAgentWallet(agentId)` = seller vault (or rewritten openly) (passes locally on a fork; Sepolia after deploy)
 - [ ] 11. No owner/admin/proxy in factory, vault, resolver, registrar; team holds no resolver/subregistry roles on the three names (role reads)
 - [ ] 12. SDK refuses `*.vercel.app` with `SHARED_HOST`; MetaMask resolves `<new host>.vault.payee.eth` to `payeeAddress(host)`
 
@@ -198,25 +198,25 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [ ] 13. Live demo URL works and stays up through judging (NFR-2)
 - [ ] Demo video ≤ 3 min plus fallback recording (section 14 script)
 - [ ] Rehearse protected beats: judge's domain + MetaMask, undeployed-vault payment, redirect refusal, claim and withdraw, prior-art table
-- [ ] State the real window `max(14 days, V + 1 day)` on stage and in README
+- [x] State the real window `max(14 days, V + 1 day)` on stage and in README (README; on stage still yours)
 - [ ] Repeat prior-art search before submitting (Q5)
 - [ ] Re-check the ENS deployments page before judging (Sepolia ENSv2 may be redeployed)
 - [ ] Small, frequent commits; nothing before Dec 4, 01:00 KL (NFR-7)
 
 ### README (NFR-6, SEC-5, OS-2)
 
-- [ ] Setup and architecture
-- [ ] The rule in one sentence
-- [ ] Why one address per domain (bare `payTo`, no memo)
-- [ ] The `x402payto1` answer (time, not "no fetch")
-- [ ] Real and demo window lengths
-- [ ] Trust assumptions, including "someone has to watch" (11.1)
-- [ ] Known limits
-- [ ] Prior-art table: GuardRail Pay, `x402payto1`, ZK Email, ethereum/ERCs#2132, Drips, ENS gasless DNSSEC; claim only the combination
+- [x] Setup and architecture
+- [x] The rule in one sentence
+- [x] Why one address per domain (bare `payTo`, no memo)
+- [x] The `x402payto1` answer (time, not "no fetch")
+- [x] Real and demo window lengths
+- [x] Trust assumptions, including "someone has to watch" (11.1)
+- [x] Known limits
+- [x] Prior-art table: GuardRail Pay, `x402payto1`, ZK Email, ethereum/ERCs#2132, Drips, ENS gasless DNSSEC; claim only the combination
 - [ ] Claims table with explorer links, limited to what acceptance proves
-- [ ] CROPS section and walkaway test
-- [ ] Acknowledge ENSign as an idea reference (no code used)
-- [ ] Root `LICENSE` (MIT) and pledge never to relicense more restrictively
+- [x] CROPS section and walkaway test
+- [x] Acknowledge ENSign as an idea reference (no code used)
+- [x] Root `LICENSE` (MIT) and pledge never to relicense more restrictively
 
 ## 7. Stretch [C]
 
