@@ -4,6 +4,7 @@
 import { useState, type ReactNode } from "react";
 import { formatEther, type Address } from "viem";
 import { addressUrl, txUrl } from "@/lib/wallet/chain";
+import { Glyph, type GlyphKind } from "./visuals";
 
 export const short = (a: string, n = 6) => `${a.slice(0, n)}…${a.slice(-4)}`;
 
@@ -66,15 +67,37 @@ export function StatusLine({ status }: { status: Status }) {
   );
 }
 
-export function Panel({ title, tag, children, className }: { title: string; tag?: ReactNode; children: ReactNode; className?: string }) {
+export function Panel({ title, tag, children, className, glyph }: { title: string; tag?: ReactNode; children: ReactNode; className?: string; glyph?: GlyphKind }) {
   return (
-    <section className={`app-panel${className ? ` ${className}` : ""}`}>
+    <section className={`app-panel${className ? ` ${className}` : ""}${glyph ? " has-glyph" : ""}`}>
       <header className="app-panel-head">
         <h2>{title}</h2>
         {tag && <span className="app-tag">{tag}</span>}
       </header>
       <div className="app-panel-body">{children}</div>
+      {glyph && <Glyph {...glyph} />}
     </section>
+  );
+}
+
+/** An empty list: a small animated sign and one line of text. */
+export function Empty({ glyph, children }: { glyph: GlyphKind; children: ReactNode }) {
+  return (
+    <div className="app-empty">
+      <Glyph {...glyph} />
+      <p className="app-fine">{children}</p>
+    </div>
+  );
+}
+
+/** A number card; `glyph` adds an animated sign in its bottom-right corner. */
+export function Stat({ label, value, tone, glyph }: { label: string; value: string; tone?: "warn" | "bad"; glyph?: GlyphKind }) {
+  return (
+    <div className={`app-stat${tone ? ` is-${tone}` : ""}${glyph ? " has-glyph" : ""}`}>
+      <span>{label}</span>
+      <b>{value}</b>
+      {glyph && <Glyph {...glyph} />}
+    </div>
   );
 }
 
