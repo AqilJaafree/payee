@@ -853,6 +853,10 @@ h1 > span { color: var(--cyan); }
 .app-wlabel { font: 600 11px var(--mono); letter-spacing: 0.06em; color: var(--paper); }
 .app-wlabel .app-optional { margin-left: 6px; }
 .app-wsubmit { height: 46px; white-space: nowrap; }
+/* The destination hint hangs below the field, so the row stays aligned while it resolves. */
+.app-wform:has(.app-wfield-wide .app-hint) { margin-bottom: 40px; }
+.app-wfield-wide { position: relative; }
+.app-wfield-wide .app-hint { position: absolute; top: 100%; left: 0; right: 0; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-seg { display: flex; border: 1px solid var(--line); height: 46px; }
 .app-seg button { display: grid; align-content: center; gap: 1px; padding: 0 16px; border: 0; background: transparent; color: var(--text-2); font: 600 12px var(--mono); cursor: pointer; text-align: left; }
 .app-seg button + button { border-left: 1px solid var(--line); }
@@ -884,6 +888,8 @@ h1 > span { color: var(--cyan); }
 @media (max-width: 900px) {
   .app-wform { grid-template-columns: 1fr 1fr; }
   .app-wfield-wide, .app-wsubmit { grid-column: 1 / -1; }
+  .app-wform:has(.app-wfield-wide .app-hint) { margin-bottom: 18px; }
+  .app-wfield-wide .app-hint { position: static; white-space: normal; }
   .app-agent { grid-template-columns: 1fr; gap: 20px; }
 }
 @media (max-width: 640px) {

@@ -21,11 +21,12 @@ import {
 } from "viem";
 import { addressUrl, chain, publicClient, usdcAddress } from "@/lib/wallet/chain";
 import { ERROR_TEXT, STATUS, identityRegistryAbi, payeeFactoryAbi, payeeNamesAbi, payeeVaultAbi, type HostStatusName } from "@/lib/vault/abi";
+import { resolveDestination, type Destination } from "@/lib/vault/destination";
 import { agentRegistry, ensip25Key, hostHash, normalizeHost, payeeNames, vaultFactory, vaultOf, vaultParent, vaultsLive } from "@/lib/vault/config";
 import { useVaultSigner, type VaultSigner } from "@/lib/vault/signer";
 import { buildProof, dsFreshness, type BuiltProof } from "@/lib/vault/proof";
 import { ProofChain, VaultField } from "./visuals";
-import { AddressLink, Copy, Empty, Panel, Stat, StatusLine, eth, formatWait, short, type Status } from "./ui";
+import { AddressLink, Copy, Empty, Panel, Stat, StatusLine, errorText, eth, formatWait, short, type Status } from "./ui";
 
 type Withdrawal = { id: number; token: Address; to: Address; amount: bigint; executeAt: bigint; epoch: bigint; done: boolean };
 type HostState = {
@@ -433,6 +434,8 @@ function ChallengePanel({ state, now, wallet, onDone }: Props & { now: number })
   );
 }
 
+const DEST_KIND: Record<Destination["kind"], string> = { address: "address", wallet: "Payee wallet", vault: "domain vault", ens: "ENS name" };
+
 function Withdrawals({ state, now, isOwner, isGuardian, wallet, onDone }: Props & { now: number; isOwner: boolean; isGuardian: boolean }) {
   const tx = useTx(onDone);
   const [token, setToken] = useState<"ETH" | "USDC">("ETH");
@@ -440,13 +443,32 @@ function Withdrawals({ state, now, isOwner, isGuardian, wallet, onDone }: Props 
   const [to, setTo] = useState("");
   const vault = { address: state.vault, abi: payeeVaultAbi } as const;
 
+  // Resolve names as they're typed: an address, a Payee wallet, a vault name or any ENS name.
+  const [dest, setDest] = useState<{ input: string; result: Destination | null; error: string } | null>(null);
+  useEffect(() => {
+    const input = to.trim();
+    if (!input) return setDest(null);
+    let live = true;
+    const t = setTimeout(() => {
+      resolveDestination(input)
+        .then((result) => live && setDest({ input, result, error: "" }))
+        .catch((e) => live && setDest({ input, result: null, error: errorText(e) }));
+    }, 350);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [to]);
+  const resolving = !!to.trim() && dest?.input !== to.trim();
+
   const request = () =>
     tx.run("request a withdrawal", async () => {
-      const dest = (to.trim() || wallet.account) as Address;
-      if (!isAddress(dest)) throw new Error("Enter a destination address.");
+      const typed = to.trim();
+      const target: Address | null = typed ? (await resolveDestination(typed)).address : wallet.account;
+      if (!target) throw new Error("Enter a destination: an address, a Payee wallet or an ENS name.");
       const value = token === "ETH" ? parseEther(amount || "0") : parseUnits(amount || "0", 6);
       if (value <= 0n) throw new Error("Enter an amount.");
-      return write(wallet, { ...vault, functionName: "requestWithdraw", args: [token === "ETH" ? zeroAddress : usdcAddress!, dest, value] });
+      return write(wallet, { ...vault, functionName: "requestWithdraw", args: [token === "ETH" ? zeroAddress : usdcAddress!, target, value] });
     });
 
   const delay = formatWait(Number(state.withdrawDelay));
@@ -481,9 +503,28 @@ function Withdrawals({ state, now, isOwner, isGuardian, wallet, onDone }: Props 
           </div>
           <div className="app-wfield app-wfield-wide">
             <label className="app-wlabel" htmlFor="w-to">To</label>
-            <input id="w-to" className="app-input" placeholder={wallet.account ? `${short(wallet.account)} (you)` : "0x…"} value={to} onChange={(e) => setTo(e.target.value)} />
+            <input
+              id="w-to"
+              className="app-input"
+              placeholder={wallet.account ? `${short(wallet.account)} (you), a name or 0x…` : "0x…, bob.wallet.payee.eth or name.eth"}
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-describedby="w-to-hint"
+            />
+            <p id="w-to-hint" className={`app-hint${dest?.error && !resolving ? " is-taken" : ""}`} aria-live="polite">
+              {!to.trim()
+                ? "An address, a Payee wallet name or any ENS name."
+                : resolving
+                  ? "Resolving…"
+                  : dest?.result
+                    ? <>→ <AddressLink address={dest.result.address} />{dest.result.kind !== "address" && <span className="app-fine"> · {DEST_KIND[dest.result.kind]}</span>}</>
+                    : dest?.error}
+            </p>
           </div>
-          <button className="button button-primary app-wsubmit" disabled={tx.busy || !amount}>Request withdrawal</button>
+          <button className="button button-primary app-wsubmit" disabled={tx.busy || !amount || resolving || (!!to.trim() && !dest?.result)}>Request withdrawal</button>
         </form>
       )}
       {isOwner && !state.deployed && <p className="app-fine">Deploy the vault first (below); the funds already in it stay where they are.</p>}
