@@ -37,7 +37,7 @@ export function PixelTakeover({ variant }: { variant: Variant }) {
     let startedAt = 0;
     let raf = 0, running = false, inView = true, lastStep = 0;
     const hover = { c: -99, r: -99 };
-    const colors = { mass: "#f2f6f9", vault: "#00b4f0", bad: "#fb707a", digit: "#8ea2b2", line: "rgba(160,194,214,.2)" };
+    const colors = { mass: "#f2f6f9", vault: "#00b4f0", bad: "#fb707a", digit: "#8ea2b2", line: "rgba(150,180,170,.18)" };
 
     const readColors = () => {
       const s = getComputedStyle(document.documentElement);
