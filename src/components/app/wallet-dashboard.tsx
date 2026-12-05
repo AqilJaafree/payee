@@ -7,7 +7,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { encodeFunctionData, formatUnits, parseEther, parseUnits, type Address, type Hex } from "viem";
 import { erc20Abi } from "@/lib/wallet/abi";
 import { accountFactory, addressUrl, publicClient, usdcAddress } from "@/lib/wallet/chain";
-import { chainNow, createWallet, encode, execute, finishRecovery, resolveRecipient, selfCall, signIn, wallet, type Call } from "@/lib/wallet/actions";
+import { chainNow, createWallet, encode, execute, finishRecovery, selfCall, signIn, wallet, type Call } from "@/lib/wallet/actions";
+import { resolveDestination } from "@/lib/vault/destination";
 import { activity, guardedBy, type ActivityItem, type WalletRecord } from "@/lib/wallet/events";
 import { createPasskey, keyFingerprint, passkeysSupported } from "@/lib/wallet/passkey";
 import { saveSession, useSession, type Session } from "@/lib/wallet/session";
@@ -436,7 +437,8 @@ function SendPanel({ session, usdc, onDone }: { session: Session; usdc: { decima
     e.preventDefault();
     try {
       setStatus({ kind: "busy", text: "Resolving recipient…" });
-      const r = await resolveRecipient(to);
+      // Wallet names, host vaults (<host>.vault.payee.eth), other ENS names, or an address.
+      const r = await resolveDestination(to);
       let call: Call;
       if (asset === "ETH") call = { target: r.address, value: parseEther(amount), data: "0x" };
       else
@@ -445,7 +447,7 @@ function SendPanel({ session, usdc, onDone }: { session: Session; usdc: { decima
           value: 0n,
           data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [r.address, parseUnits(amount, usdc!.decimals)] }),
         };
-      setStatus({ kind: "busy", text: `Confirm with your passkey: ${amount} ${asset} to ${r.name ? r.name + SUFFIX : short(r.address)}` });
+      setStatus({ kind: "busy", text: `Confirm with your passkey: ${amount} ${asset} to ${r.name ?? short(r.address)}${r.name ? ` (${short(r.address)})` : ""}` });
       const hash = await execute(session.account, session.credentialId, [call]);
       setStatus({ kind: "ok", text: `Sent ${amount} ${asset}.`, hash });
       setAmount("");
@@ -459,7 +461,7 @@ function SendPanel({ session, usdc, onDone }: { session: Session; usdc: { decima
     <Panel title="Send" tag="PASSKEY SIGNS" glyph={{ kind: "signal" }}>
       <form className="app-form" onSubmit={send} noValidate>
         <label htmlFor="s-to">To</label>
-        <input id="s-to" className="app-input" value={to} onChange={(e) => setTo(e.target.value)} placeholder="bob, bob.wallet.payee.eth or 0x…" autoComplete="off" autoCapitalize="none" spellCheck={false} />
+        <input id="s-to" className="app-input" value={to} onChange={(e) => setTo(e.target.value)} placeholder="bob, example.com.vault.payee.eth, vitalik.eth or 0x…" autoComplete="off" autoCapitalize="none" spellCheck={false} />
         <label htmlFor="s-amount">Amount</label>
         <div className="app-amount">
           <input id="s-amount" className="app-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="0.01" />

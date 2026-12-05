@@ -3,7 +3,7 @@ import { getAddress, isAddress, type Address } from "viem";
 import { normalize } from "viem/ens";
 import { wallet as wallets } from "@/lib/wallet/actions";
 import { chain, publicClient } from "@/lib/wallet/chain";
-import { vaultOf, vaultParent } from "./config";
+import { vaultOf, vaultParent, vaultsLive } from "./config";
 
 const PARENT = `${process.env.NEXT_PUBLIC_ENS_PARENT || "payee"}.eth`;
 /** ENSv2 Universal Resolver (Sepolia by default). */
@@ -34,9 +34,14 @@ export async function resolveDestination(input: string): Promise<Destination> {
     return { address: getAddress(address), kind: "wallet", name: `${label}${walletSuffix}` };
   }
   if (name.endsWith(`.${vaultParent}`)) {
-    const address = vaultOf(name.slice(0, -(vaultParent.length + 1)));
-    if (!address) throw new Error("That isn't a valid host.");
-    return { address, kind: "vault", name };
+    const host = name.slice(0, -(vaultParent.length + 1));
+    // Computed locally when the vault contracts are configured; otherwise ENS answers for every host through
+    // the vault resolver (`<host>.vault.payee.eth`), so fall through to the Universal Resolver below.
+    if (vaultsLive) {
+      const address = vaultOf(host);
+      if (!address) throw new Error(`${host} isn't a valid host.`);
+      return { address, kind: "vault", name };
+    }
   }
   if (!UNIVERSAL_RESOLVER) throw new Error("ENS names resolve only on Sepolia here. Enter an address.");
   let address: Address | null = null;
@@ -46,5 +51,5 @@ export async function resolveDestination(input: string): Promise<Destination> {
     address = null;
   }
   if (!address) throw new Error(`${name} doesn't resolve to an address.`);
-  return { address, kind: "ens", name };
+  return { address, kind: name.endsWith(`.${vaultParent}`) ? "vault" : "ens", name };
 }
