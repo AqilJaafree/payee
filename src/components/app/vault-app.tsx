@@ -21,7 +21,7 @@ import {
 } from "viem";
 import { addressUrl, chain, publicClient, usdcAddress } from "@/lib/wallet/chain";
 import { ERROR_TEXT, STATUS, identityRegistryAbi, payeeFactoryAbi, payeeNamesAbi, payeeVaultAbi, type HostStatusName } from "@/lib/vault/abi";
-import { agentRegistry, hostHash, normalizeHost, payeeNames, vaultFactory, vaultOf, vaultParent, vaultsLive } from "@/lib/vault/config";
+import { agentRegistry, ensip25Key, hostHash, normalizeHost, payeeNames, vaultFactory, vaultOf, vaultParent, vaultsLive } from "@/lib/vault/config";
 import { useVaultSigner, type VaultSigner } from "@/lib/vault/signer";
 import { buildProof, dsFreshness, type BuiltProof } from "@/lib/vault/proof";
 import { ProofChain, VaultField } from "./visuals";
@@ -670,9 +670,28 @@ function AgentLink({ state, wallet, onDone, now }: Props & { now: number }) {
     };
   }, [reg, id, tx.status.kind]);
 
+  // ENSIP-25: the vault's own record naming the agent, served at <host>.vault.payee.eth.
+  const recordKey = reg && id !== null ? ensip25Key(reg, id) : null;
+  const [recorded, setRecorded] = useState<boolean | null>(null);
+  useEffect(() => {
+    setRecorded(null);
+    if (!recordKey || !state.deployed) return;
+    let live = true;
+    publicClient
+      .readContract({ address: state.vault, abi: payeeVaultAbi, functionName: "text", args: [recordKey] })
+      .then((v) => live && setRecorded(v !== ""))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [recordKey, state.vault, state.deployed, tx.status.kind]);
+
   if (!state.deployed) return null;
   const linked = agent?.wallet.toLowerCase() === state.vault.toLowerCase();
   const me = wallet.account?.toLowerCase();
+  const isVaultOwner = !!me && state.owner !== zeroAddress && me === state.owner.toLowerCase();
+  const publishRecord = () =>
+    recordKey && tx.run("publish the ENSIP-25 record", () => write(wallet, { address: state.vault, abi: payeeVaultAbi, functionName: "setText", args: [recordKey, "1"] }));
 
   const link = async () => {
     if (!reg || id === null || !agent) return;
@@ -721,11 +740,21 @@ function AgentLink({ state, wallet, onDone, now }: Props & { now: number }) {
           <button type="button" className="button button-primary" disabled={tx.busy || !agent || linked} onClick={link}>
             {linked ? "Linked ✓" : ownsAgent ? "Link agent (2 transactions)" : "Approve link"}
           </button>
+          {linked && recordKey && (
+            recorded ? (
+              <p className="app-fine"><span className="app-pill is-ok">ENSIP-25</span> {state.host}.{vaultParent} names this agent.</p>
+            ) : isVaultOwner ? (
+              <button type="button" className="button app-secondary" disabled={tx.busy || recorded === null} onClick={publishRecord}>
+                Name the agent in ENS (ENSIP-25)
+              </button>
+            ) : null
+          )}
         </div>
         <ol className="app-how app-agent-steps">
           <li className={step > 0 ? "is-done" : ""}><b>01</b><span>The vault approves this one link <small>you, as vault owner</small></span></li>
           <li className={step > 1 ? "is-done" : ""}><b>02</b><span>The agent sets the vault as its wallet <small>the agent&rsquo;s owner, within 5 minutes</small></span></li>
           <li className={linked ? "is-done" : ""}><b>03</b><span>Buyers see one address for host and agent</span></li>
+          <li className={recorded ? "is-done" : ""}><b>04</b><span>The ENS name confirms the agent <small>ENSIP-25 record, optional</small></span></li>
         </ol>
       </div>
       {pending && !linked && me !== pending.agentOwner.toLowerCase() && left > 0 && (

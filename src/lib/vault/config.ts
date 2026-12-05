@@ -29,3 +29,16 @@ export function vaultOf(host: string): Address | null {
 }
 
 export { normalizeHost, hostHash };
+
+/**
+ * ENSIP-25 text record key that ties an ENS name to an ERC-8004 agent:
+ * `agent-registration[<registry as ERC-7930>][<agentId>]`. ERC-7930 here: version 0x0001, chain type
+ * 0x0000 (eip155), chain reference length and big-endian chain id, address length 0x14, address.
+ * Any non-empty value verifies; the app writes "1".
+ */
+export function ensip25Key(registry: Address, agentId: bigint, chainId: number = chain.id): string {
+  let ref = chainId.toString(16);
+  if (ref.length % 2) ref = `0${ref}`;
+  const erc7930 = `0x00010000${(ref.length / 2).toString(16).padStart(2, "0")}${ref}14${registry.slice(2).toLowerCase()}`;
+  return `agent-registration[${erc7930}][${agentId}]`;
+}
