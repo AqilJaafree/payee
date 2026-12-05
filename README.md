@@ -216,7 +216,7 @@ anvil --fork-url https://ethereum-sepolia-rpc.publicnode.com --port 8546 --silen
 cd services && npm install && npm run rehearse
 ```
 
-More detail: [docs/SETUP.md](docs/SETUP.md) (keys, deploys, ENS), [contracts/README.md](contracts/README.md) (tests, deploys, using the contracts directly), [packages/README.md](packages/README.md) and [services/README.md](services/README.md).
+More detail: [docs/SETUP.md](docs/SETUP.md) (keys, deploys, ENS), [DEPLOY.md](DEPLOY.md) (the whole demo on a DigitalOcean droplet), [contracts/README.md](contracts/README.md) (tests, deploys, using the contracts directly), [packages/README.md](packages/README.md) and [services/README.md](services/README.md).
 
 ## Deployments
 
