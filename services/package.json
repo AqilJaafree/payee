@@ -17,7 +17,8 @@
     "agent": "node --conditions=source demo/agent.ts",
     "agent:live": "node --env-file=.env.events --conditions=source demo/agent.ts",
     "rehearse": "node --conditions=source demo/rehearse.ts",
-    "events": "node --conditions=source demo/events.ts"
+    "events": "node --conditions=source demo/events.ts",
+    "vault-demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --conditions=source scripts/vault-demo.ts"
   },
   "dependencies": {
     "@ensdomains/dnsprovejs": "1.0.1",
