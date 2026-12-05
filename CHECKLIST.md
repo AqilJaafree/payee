@@ -28,7 +28,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [x] Proof recorder (`services` → `npm run proof -- <host>`), checked against the Sepolia oracle
 - [ ] Start recording DNSSEC proofs for the demo domains (for Foundry tests)
 - [x] Generate fresh keys: demo buyers, seller owner, guardian, facilitator, deployer, attacker (`services/keys.addresses.json`) (11.3)
-- [ ] Fund the keys (docs/SETUP.md §4)
+- [x] Fund the keys (docs/SETUP.md §4)
 - [x] Keys git-ignored (`services/.env.keys`, `.env*`), mode 600
 - [ ] Keys in server env only on the droplet; redact from logs, verdicts and events (11.3)
 - [ ] DigitalOcean droplet with pm2 for the off-chain services (section 8)
@@ -40,7 +40,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 
 - [x] FAC-1 `addressOf(host)` / `addressOfHash(hostHash)`: CREATE2 with salt `hostHash`, minimal clone of the vault implementation; versioned per factory
 - [x] FAC-2 `deploy(hostHash)`: deploys and initialises in one tx; idempotent; anyone can call
-- [ ] FAC-3 Deploy through a keyless deterministic deployer (same address on every chain); claims are per chain (script ready: `contracts/script/DeployFactory.s.sol`; dry run OK, needs DEPLOYER funded)
+- [x] FAC-3 Deploy through a keyless deterministic deployer (same address on every chain); claims are per chain (Sepolia: `0xec9E…b4e7`)
 - [x] FAC-4 `claim(host, proof, guardian)`: `verifyRRSet` on the ENS oracle, parse TXT `_payee.<host>` for `payee=<address>`, require `== msg.sender`; algorithms 8 and 13
 - [x] FAC-5 `freshness(proof)`: parse each step's inception; TLD DS signature first, TXT as tie-break; `V` = DS signature validity
 - [x] FAC-6 Minimal challenge: one per host, fixed `WINDOW` constructor parameter (short in demo), no replacement
@@ -82,8 +82,8 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 - [x] 20 Foundry tests, also passing on a Sepolia fork (real P256VERIFY)
 - [x] Web app: `/dashboard` (create, sign in, send, guardian, activity), `/recover` (new device + guardian approval), `/admin` (read-only ops), `/api/relay` (gas relayer)
 - [x] End-to-end test with virtual authenticators: create two wallets, send, guardian recovery, old device locked out
-- [ ] Deploy `PayeeAccountFactory` on Sepolia (needs `DEPLOYER` funded) and set `.env.local`
-- [ ] Fund the `RELAYER` key
+- [x] Deploy `PayeeAccountFactory` on Sepolia and set `.env.local` (`0xc2CE…571c`, resolver `0x9a8e…de52`)
+- [x] Fund the `RELAYER` key
 - [x] `PayeeWalletResolver`: ENSIP-10 wildcard on `wallet.payee.eth` reading `accountOf(label)`; 6 tests; resolved through the real Sepolia ENSv2 stack on a fork (viem `getEnsAddress`)
 - [x] `/admin` → ENS setup: owner points `wallet.payee.eth` at the resolver from MetaMask
 - [ ] Owner sets `wallet.payee.eth` resolver on Sepolia (after deploy)
@@ -102,8 +102,8 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 
 ### 2.7 Deployment
 
-- [ ] Deploy factory, vault implementation, resolver, registrar (and verifier) on Sepolia
-- [ ] Verify all on Etherscan; addresses in README (NFR-4)
+- [x] Deploy factory, vault implementation, resolver, registrar (and verifier) on Sepolia (README → Deployments)
+- [ ] Verify all on Etherscan; addresses in README (NFR-4) (README done; all seven verified on Sourcify; Etherscan needs an API key)
 - [x] `SPDX-License-Identifier: MIT` in every file (OS-2)
 
 ## 3. Off-chain (TypeScript, viem)
