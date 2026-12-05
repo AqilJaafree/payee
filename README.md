@@ -146,13 +146,28 @@ We think of this as a public good with paid conveniences around it. The check is
 | `PayeeVault` | `contracts/src/PayeeVault.sol` | Receives ETH and tokens before and after deployment. Time-locked withdrawals by the current owner, which the guardian can veto. Restricted ERC-1271, used only for the ERC-8004 agent wallet link. |
 | `PayeeVaultResolver` | `contracts/src/PayeeVaultResolver.sol` | ENS wildcard resolver: `<host>.vault.payee.eth` → the host's vault, for every host. |
 | `PayeeVerifier` | `contracts/src/PayeeVerifier.sol` | The rule for contracts: `check(host, payTo)` and `checkAgent(…)`. |
-| `PayeeAccountFactory`, `PayeeAccount` | `contracts/src/` | Passkey wallets named `<name>.wallet.payee.eth`, with guardian recovery. |
+| `PayeeAccountFactory`, `PayeeAccount` | `contracts/src/` | Passkey wallets named `<name>.wallet.payee.eth`, with recovery by up to 7 guardians and a threshold (default two-thirds). |
 | `@payee/verify` | `packages/verify` | The check (TypeScript, depends only on viem): host normalisation, `payeeAddress`, reason codes, verdicts. |
 | `@payee/fetch` | `packages/fetch` | `payeeFetch()`: the x402 fetch client with the check underneath, before any signature. A2A and MCP guards. |
 | Claim app | `src/app` (Next.js) | `/vault` lookup, DNSSEC claim built in the browser, owner tools, agent link. `/live` feed, passkey wallet, recovery, admin. |
 | Demo actors | `services/demo` | Facilitator, sellers, attacker, buyers, the budgeted agent, an events server, and a rehearsal on a Sepolia fork. |
 
 **Setup.** See [docs/SETUP.md](docs/SETUP.md) (keys, deploys, ENS), [contracts/README.md](contracts/README.md) (tests, deploys, using the contracts directly), [packages/README.md](packages/README.md) and [services/README.md](services/README.md). The whole demo runs locally with `anvil --fork-url <sepolia> --port 8546` and `cd services && npm run rehearse`.
+
+## Deployments (Sepolia)
+
+Deployed through the deterministic CREATE2 deployer (no owner, no proxy); source verified on Sourcify (exact match).
+
+| Contract | Address | Notes |
+| --- | --- | --- |
+| PayeeFactory | [`0xec9E37B1Fc22C3472593d443141621B6343Fb4e7`](https://sepolia.etherscan.io/address/0xec9E37B1Fc22C3472593d443141621B6343Fb4e7) | window 900 s, withdraw delay 60 s (demo values) |
+| PayeeVault (implementation) | [`0xda9Df4b854879473EA0C8C26fb1b51E6Eac332C9`](https://sepolia.etherscan.io/address/0xda9Df4b854879473EA0C8C26fb1b51E6Eac332C9) | init code hash `0x7574370b…cfff718` |
+| PayeeVaultResolver | [`0x67EFa24f121c94Be71B6ea31e4eafeB5Bf71420e`](https://sepolia.etherscan.io/address/0x67EFa24f121c94Be71B6ea31e4eafeB5Bf71420e) | `vault.payee.eth` |
+| PayeeVerifier | [`0x08aA353677Df345bBb53989DDF4866ED09A72721`](https://sepolia.etherscan.io/address/0x08aA353677Df345bBb53989DDF4866ED09A72721) |  |
+| PayeeAccountFactory | [`0xc2CE56601a7C1c8CFFD83e29F6AAADCeA63C571c`](https://sepolia.etherscan.io/address/0xc2CE56601a7C1c8CFFD83e29F6AAADCeA63C571c) | recovery delay 300 s (demo value) |
+| PayeeAccount (implementation) | [`0x5C8C59fd4314e6ac7437E39a3Ac483A3501441a9`](https://sepolia.etherscan.io/address/0x5C8C59fd4314e6ac7437E39a3Ac483A3501441a9) |  |
+| PayeeWalletResolver | [`0x9a8ee5Fe9388132c75d1CaE62bf86Bf7dd03de52`](https://sepolia.etherscan.io/address/0x9a8ee5Fe9388132c75d1CaE62bf86Bf7dd03de52) | `wallet.payee.eth` |
+| PayeeNames | [`0xaA8794c1c602bF64Ef5BD7f959621d6129Eb172B`](https://sepolia.etherscan.io/address/0xaA8794c1c602bF64Ef5BD7f959621d6129Eb172B) | Real ENSv2 subnames so wallets and vaults show in the ENS app; registries [`0xc60c…f4Ba`](https://sepolia.etherscan.io/address/0xc60c3a62d01F74a5d0615f0794c1b45cd660f4Ba) (`vault.`) and [`0x7562…dA18`](https://sepolia.etherscan.io/address/0x7562BCcAaD5c7DDA275C3dd3b35cEFFaD89bdA18) (`wallet.`) |
 
 ## Window lengths
 
@@ -179,7 +194,7 @@ None of the parts is new. What we claim is only the combination: an address comp
 
 ## Claims
 
-Only what the build shows. Each claim names its evidence. Sepolia explorer links are added once the contracts are deployed there (see [CHECKLIST.md](CHECKLIST.md)).
+Only what the build shows. Each claim names its evidence. The contracts are on Sepolia (see [Deployments](#deployments-sepolia)); links to live transactions are added as the demo runs them.
 
 | Claim | Evidence |
 | --- | --- |
