@@ -129,3 +129,83 @@ export async function governanceRecords(g: Governed): Promise<GovRecord[]> {
   );
   return out.sort((a, b) => (a.txId < b.txId ? 1 : -1));
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rules (who may call what, and on which contract)
+
+export const rulesAbi = parseAbi([
+  "function getSupportedFunctions() view returns (bytes4[])",
+  "struct FunctionSchema { string functionSignature; bytes4 functionSelector; bytes32 operationType; string operationName; uint16 supportedActionsBitmap; bool enforceHandlerRelations; bool isProtected; bool isGrantRevocable; bytes4[] handlerForSelectors; }",
+  "function getFunctionSchema(bytes4 functionSelector) view returns (FunctionSchema)",
+  "function getFunctionWhitelistTargets(bytes4 functionSelector) view returns (address[])",
+  "function getSupportedRoles() view returns (bytes32[])",
+  "function getRole(bytes32 roleHash) view returns (string roleName, bytes32 hash, uint256 maxWallets, uint256 walletCount, bool isProtected)",
+  "function getAuthorizedWallets(bytes32 roleHash) view returns (address[])",
+  "struct FunctionPermission { bytes4 functionSelector; uint16 grantedActionsBitmap; bytes4[] handlerForSelectors; }",
+  "function getActiveRolePermissions(bytes32 roleHash) view returns (FunctionPermission[])",
+]);
+
+/** EngineBlox.TxAction, in plain words. */
+export const ACTION_TEXT: Record<number, string> = {
+  0: "request (held for the time-lock)",
+  1: "approve once the lock has passed",
+  2: "cancel while held",
+  3: "sign (runs at once)",
+  4: "sign an approval",
+  5: "sign a cancellation",
+  6: "submit signed calls",
+  7: "submit signed approvals",
+  8: "submit signed cancellations",
+};
+const bits = (bitmap: number) => Object.keys(ACTION_TEXT).map(Number).filter((a) => bitmap & (1 << a));
+
+export type RuleGrant = { role: string; wallets: Address[]; actions: number[] };
+export type Rule = {
+  selector: Hex;
+  signature: string;
+  label: string;
+  /** Bloxchain's own built-in schema (e.g. ERC20_TRANSFER), as opposed to one Payee registered. */
+  builtIn: boolean;
+  targets: readonly Address[];
+  grants: RuleGrant[];
+};
+
+/**
+ * The rules that matter for Payee: every function Payee registered, plus the token `transfer` BasicAccount ships
+ * with (whitelisted for no target on the buyer Account, so it can't be called at all). Bloxchain's own
+ * administration functions are left out.
+ */
+export async function accountRules(g: Governed): Promise<Rule[]> {
+  const read = <T>(functionName: string, args: readonly unknown[] = []) =>
+    publicClient.readContract({ address: g.account, abi: rulesAbi, functionName, args, account: g.owner } as never) as Promise<T>;
+  type Schema = { functionSignature: string; operationName: string; isProtected: boolean };
+  const [selectors, roles] = await Promise.all([read<Hex[]>("getSupportedFunctions"), read<Hex[]>("getSupportedRoles")]);
+  const schemas = await Promise.all(selectors.map(async (s) => [s, await read<Schema>("getFunctionSchema", [s])] as const));
+  const shown = schemas.filter(([, s]) => !s.isProtected || s.operationName === "ERC20_TRANSFER");
+  const [targets, roleInfo] = await Promise.all([
+    Promise.all(shown.map(([s]) => read<Address[]>("getFunctionWhitelistTargets", [s]))),
+    Promise.all(
+      roles.map(async (h) => {
+        const [[name], wallets, perms] = await Promise.all([
+          read<readonly [string]>("getRole", [h]),
+          read<Address[]>("getAuthorizedWallets", [h]).catch(() => [] as Address[]),
+          read<{ functionSelector: Hex; grantedActionsBitmap: number }[]>("getActiveRolePermissions", [h]),
+        ]);
+        return { name: name.replace(/_ROLE$/, ""), wallets, perms };
+      }),
+    ),
+  ]);
+  return shown.map(([selector, s], i) => ({
+    selector,
+    signature: s.functionSignature,
+    label: BY_SELECTOR.get(selector.toLowerCase())?.label ?? s.operationName,
+    builtIn: s.isProtected,
+    targets: targets[i],
+    grants: roleInfo
+      .map((r) => {
+        const p = r.perms.find((x) => x.functionSelector.toLowerCase() === selector.toLowerCase());
+        return p ? { role: r.name, wallets: r.wallets, actions: bits(Number(p.grantedActionsBitmap)) } : null;
+      })
+      .filter((x): x is RuleGrant => !!x && x.actions.length > 0),
+  }));
+}
