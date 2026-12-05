@@ -37,6 +37,7 @@ Built at ETHGlobal Agentic Markets (Dec 3–10, 2026; hacking Dec 4–7). Tested
 - [The idea](#the-idea)
 - [How it works](#how-it-works)
 - [Agent-to-agent payments](#agent-to-agent-payments)
+- [Governed payments (Bloxchain)](#governed-payments-bloxchain)
 - [Architecture](#architecture)
 - [Getting started](#getting-started)
 - [Deployments](#deployments)
@@ -156,6 +157,52 @@ Agent A (the buyer) wants a weather forecast from Agent B (the seller), which ch
 - **The obvious place for the check is the wrong place.** The client library's built-in "payment required" hook only sees the address after redirects, so a check written there would pass the redirect attack. Ours wraps the network call underneath the client, where the URL the agent asked for is still known. Nothing in x402 had to change.
 - **Paying an address with no contract deployed works.** The payment service only checks that the signed recipient equals the requested address.
 
+## Governed payments (Bloxchain)
+
+The Payee check runs in the buyer's software. If the agent is compromised, so is its check. To cover that, the buyer agent can pay from a [Bloxchain](https://github.com/PracticalParticle/Bloxchain-Protocol) `BasicAccount`. The account enforces what the agent's key may do, whatever the agent's code says.
+
+- **The agent's key can sign one call:** `PayeeRouter.payHost(host, payTo, token, amount, requestId)`.
+  - The router pays only `PayeeFactory.addressOf(host)`, the host's vault.
+  - Each payment is capped at a routine limit the account set for itself.
+  - `USDC.transfer` and `transferFrom` are never allowed. The account's allowance to the router is its whole budget.
+- **Larger payments go through `payHostHeld`.** The agent can only request one. The owner approves it after the account's time-lock (1 day, BasicAccount's minimum) or cancels it.
+- **Changes to the budget or the limit** are the owner's, on the same time-locked path.
+- **x402's `exact` scheme needs an EIP-3009 signature**, which an account contract can't give. Sellers that accept governed buyers also offer a `payee-onchain` entry. The agent pays through the router, and the facilitator checks the router's `Paid` event. The Payee check treats both entries the same way: `payTo` must be the host's vault.
+
+**Run on Sepolia (Dec 6).** Every transaction is listed in [services/blox/runs/sepolia.json](services/blox/runs/sepolia.json).
+
+| Flow | What happened | Decided by | Transaction |
+| --- | --- | --- | --- |
+| A1 | Agent pays the honest host's vault 0.01 USDC: `COMPLETED` | router | [`0x5688…2daf`](https://sepolia.etherscan.io/tx/0x5688fa2af0045ca7fc077b6727b73b028613b68ae0949b612d950351793a2daf) |
+| R1 | Agent signs `USDC.transfer` to the attacker: `NoPermission`, nothing moves | account | [`0x6bbe…cee2`](https://sepolia.etherscan.io/tx/0x6bbe72d02130f234e03e7d1fb6e181eb6f7f8dbec36c70f2fdd70a8f3ba4cee2) |
+| R2 | Off-chain check skipped on purpose, hijacker's `payTo`: `PayToMismatch`, nothing moves | router | [`0xfcb5…a251`](https://sepolia.etherscan.io/tx/0xfcb545236e5876de4004892cca0251d78818d6df60ccc7d95f2c493cd8c7a251) |
+| R3 | 1.5 USDC against a 1 USDC routine limit: `OverRoutineLimit` | router | [`0x8c95…69f8`](https://sepolia.etherscan.io/tx/0x8c95fc6dc615668bab7e2b1f5f580b265c966afe4b463344ffabfc00f3fb69f8) |
+| H1 | Agent requests a held 1.5 USDC payment: pending | account | [`0x30e3…51fe`](https://sepolia.etherscan.io/tx/0x30e3d82233996dbadc7405fe45eaa35964050bb7775eef217062946c1f5751fe) |
+| H2 | Owner approves it early: `BeforeReleaseTime` | account | [`0xe1d1…6588`](https://sepolia.etherscan.io/tx/0xe1d1fe8cb23e4931228feb21d4364288b4c05e7659a8e960544eb3e437756588) |
+| H3 | Owner reads an unclaimed host's status and cancels a held payment to it | account | [`0xa269…fd7d`](https://sepolia.etherscan.io/tx/0xa269ed3f180fe910e29d45bde0dd1f55fce1129fa8a76e36d7da3930a7d4afbd) |
+| R4 | Agent tries to raise its own limit: `NoPermission` | account | [`0xb98b…5df`](https://sepolia.etherscan.io/tx/0xb98b86b217e46ce9d6a0583ac7ae182b1c1935aeea91712f74642d3f406455df) |
+| S1 | Seller treasury Account: the operator asks to pay 0.01 USDC to an outside address: on hold for the owner | account | [`0x976f…a69b`](https://sepolia.etherscan.io/tx/0x976f1418c2c4cec67c018c4bb3cdd8c2357e81f03963b332c565190ec5e0a69b) |
+| x402 | `agent-blox` buys from a `payee-onchain` seller: the check passes, the router pays the vault, the seller serves | all three | [`0xd66f…4c9e`](https://sepolia.etherscan.io/tx/0xd66f5cb5b1cb98ca3a5f1f0ba5becc1aed9e12cd98b699b81800e580d1c74c9e) |
+
+The R2 and R3 verdict files are in [services/blox/runs/verdicts/](services/blox/runs/verdicts/). Each has a `chain` step that points at the inner outcome, and each recomputes to its `id`.
+
+**The seller side.** A vault can also be owned by a governed account. The treasury Account's operator claims the host, finalises the claim and runs withdrawals the owner already approved. Anything that could send money somewhere new waits a day for the owner: a `requestWithdraw`, whose recipient is free, and any USDC payout. The claim of `treasury.nizarsyahmi37.com` waits on its TXT record (`npm run blox:treasury -- claim`).
+
+**One deviation.** A 1-day lock can't elapse before submission. So the starting budget (2 USDC) and routine limit (1 USDC) were set once by an owner-signed meta-transaction, and that permission was then removed. From then on both change only on the time-locked path; a raise to 2 USDC is pending.
+
+```bash
+cd services
+npm run blox:addresses   # pinned versions; code at every official Bloxchain address and the router
+npm run blox:setup       # mint and configure the buyer Account (converges; RPC_URL=<fork> to rehearse)
+npm run blox:flows       # A1 R1 R2 R3 H1 H2 H3 R4, or name some: npm run blox:flows -- A1 R2
+npm run blox:treasury -- setup|payout|claim|finalize|status   # the seller treasury Account
+npm run broadcaster      # the Account's relayer (POST /meta), port 4040
+ONCHAIN=1 SELLER_HOST=… npm run seller   # offers payee-onchain next to exact
+npm run agent:blox -- --url https://<host>/data [--skip-check]
+```
+
+What worked, what we built around, and what cost us time: [FEEDBACK.md](FEEDBACK.md).
+
 ## Architecture
 
 | Part | Where | What it does |
@@ -168,6 +215,8 @@ Agent A (the buyer) wants a weather forecast from Agent B (the seller), which ch
 | `@payee/verify` | `packages/verify` | The check (TypeScript, depends only on viem): host normalisation, `payeeAddress`, reason codes, verdicts. |
 | `@payee/fetch` | `packages/fetch` | `payeeFetch()`: the x402 fetch client with the check underneath, before any signature. A2A and MCP guards. |
 | Claim app | `src/app` (Next.js) | `/vault` lookup, DNSSEC claim built in the browser, owner tools, agent link. `/live` feed, passkey wallet, recovery, admin. |
+| `PayeeRouter` | `contracts/src/PayeeRouter.sol` | **[Bloxchain]** The Payee rule for any account: `payHost` pays only the host's vault, within the caller's routine limit; `payHostHeld` has no limit, for payments a person approved. No owner, holds nothing. |
+| Governed buyer | `services/blox`, `services/scripts/blox-*.ts`, `services/demo/{agent-blox,broadcaster,payee-onchain}.ts` | **[Bloxchain]** Mints and configures the buyer `BasicAccount`, runs the governed flows, the agent that signs only `payHost`, its broadcaster, and the `payee-onchain` x402 scheme. |
 | Demo actors | `services/demo` | Facilitator, sellers, attacker, buyers, the budgeted agent, an events server, and a rehearsal on a Sepolia fork. |
 
 ### Repository layout
@@ -243,6 +292,16 @@ Deployed through the deterministic CREATE2 deployer (no owner, no proxy); source
 | PayeeWalletResolver | [`0x9a8ee5Fe9388132c75d1CaE62bf86Bf7dd03de52`](https://sepolia.etherscan.io/address/0x9a8ee5Fe9388132c75d1CaE62bf86Bf7dd03de52) | `wallet.payee.eth` |
 | PayeeNames | [`0xaA8794c1c602bF64Ef5BD7f959621d6129Eb172B`](https://sepolia.etherscan.io/address/0xaA8794c1c602bF64Ef5BD7f959621d6129Eb172B) | Real ENSv2 subnames so wallets and vaults show in the ENS app; registries [`0xc60c…f4Ba`](https://sepolia.etherscan.io/address/0xc60c3a62d01F74a5d0615f0794c1b45cd660f4Ba) (`vault.`) and [`0x7562…dA18`](https://sepolia.etherscan.io/address/0x7562BCcAaD5c7DDA275C3dd3b35cEFFaD89bdA18) (`wallet.`) |
 
+### Bloxchain (Sepolia)
+
+Bloxchain's own contracts come from the official catalog (createx-v1.1.0) in `@bloxchain/contracts`' `official-deployed-addresses.json`; no Bloxchain address is typed in.
+
+| Contract | Address | Notes |
+| --- | --- | --- |
+| PayeeRouter | [`0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A`](https://sepolia.etherscan.io/address/0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A) | Sourcify exact match; reads PayeeFactory above |
+| Treasury Account (`BasicAccount` clone) | [`0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c`](https://sepolia.etherscan.io/address/0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c) | seller side; will own `treasury.nizarsyahmi37.com`'s vault [`0x282E…2E50`](https://sepolia.etherscan.io/address/0x282E3962A5B1b54FEB377db958f73D821c0F2E50) once claimed |
+| Buyer Account (`BasicAccount` clone) | [`0x9b81C99D1dFB84b5f6aA501008E41792884749A9`](https://sepolia.etherscan.io/address/0x9b81C99D1dFB84b5f6aA501008E41792884749A9) | from the official BasicFactory [`0xd0b7…8da8`](https://sepolia.etherscan.io/address/0xd0b7fb73518a6f02a06213c909ecb9f410c48da8); time-lock 1 day; `@bloxchain/contracts` 2.0.0, `@bloxchain/sdk` 2.0.2 |
+
 ### Demo parameters
 
 | | Real design | This build |
@@ -311,6 +370,7 @@ The live demo takes three minutes.
 - **No domain, no Payee.** Local tool servers and payment networks that name no address are outside it. Gateways that resell other sellers' tools get paid as themselves.
 - **Agents without a domain can't be paid into a vault.** They get a wallet name and send funds to their owner directly; withdrawing from a vault needs a domain.
 - **Wallet names are first come, first served.** An app can show whether a name looks free, but only the registrar contract decides, so two people racing for the same name can't both get it.
+- **Cross-host agent cards are refused.** An A2A agent whose card is on one domain and whose endpoint is on another is treated like a redirect and refused (`REDIRECT_HOST_CHANGED`). That's deliberately strict: some honest agents are set up this way and must serve the card and the endpoint from one host to be paid.
 - **Only the signer can enforce it.** The payment service that settles a payment can't protect buyers from a hijack, because the attacker chooses the service.
 
 ## CROPS and the walkaway test
@@ -372,12 +432,13 @@ Feedback is welcome. These are the questions we most want answered:
 
 ## Acknowledgements
 
-- **Cross-host agent cards are refused.** An A2A agent whose card is on one domain and whose endpoint is on another is treated like a redirect and refused (`REDIRECT_HOST_CHANGED`). That's deliberately strict: some honest agents are set up this way and must serve the card and the endpoint from one host to be paid.
 ENSign was an idea reference for naming. No ENSign code is used.
 
 ## License
 
 MIT, for every file ([LICENSE](LICENSE)). We pledge never to relicense this code under more restrictive terms.
+
+`@bloxchain/contracts` and `@bloxchain/sdk` are MPL-2.0 dependencies, used unmodified from npm; none of their files are copied into this repository.
 
 ---
 
