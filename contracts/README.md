@@ -107,6 +107,8 @@ forge test --fork-url $R --fork-block-number $(( $(cast block-number --rpc-url $
 
 `Vectors.t.sol`: the shared vectors in `../packages/verify/test/vectors.json` still match the contracts (factory at its deterministic address, `addressOf`, `isValidHost`). After any change to `PayeeFactory` or `PayeeVault`, regenerate with `forge script script/Vectors.s.sol`.
 
+`PayeeAgentLink.t.sol` (13 tests): VLT-4 and VER-1/2. The vault's restricted ERC-1271 signs only the ERC-8004 `AgentWalletSet` digest its owner approved (arbitrary hashes are not magic, owner only, deadline at most 5 minutes, approval expires, a change of owner voids it, digest bound to the agent's owner), linked through a mock registry with the same logic and, on a Sepolia fork, through the official Identity Registry. `PayeeVerifier`: unclaimed host `NOT_ADOPTED`, claimed host `OK` / `PAYTO_MISMATCH` (including someone's Payee wallet as `payTo`, WAL-5), invalid host, and `checkAgent` requiring `getAgentWallet == addressOf(host)`.
+
 `PayeeAccount.t.sol` (20 tests): address known before deploy, address depends on name and key, pre-deploy funds usable, unique and reserved names, label rules, passkey execute, wrong key, replay, tampered calls, expiry, failed call rollback, ERC-1271, guardian set only by passkey, recovery after delay, owner cancels, only guardian starts, guardian as another passkey wallet, fuzz: only the passkey moves funds.
 
 ## Deploy
@@ -120,7 +122,7 @@ RECOVERY_DELAY=300 forge script script/DeployAccounts.s.sol \
 
 Deployed through the deterministic CREATE2 deployer, so the factory address depends only on the bytecode and the delay. Then set in the web app's `.env.local` (see `../.env.example`): `NEXT_PUBLIC_ACCOUNT_FACTORY`, `NEXT_PUBLIC_DEPLOY_BLOCK`, `RELAYER_PRIVATE_KEY` (the `RELAYER` key, funded with Sepolia ETH).
 
-Vaults (`PayeeFactory`, its vault implementation, and `PayeeVaultResolver`; then set `NEXT_PUBLIC_VAULT_RESOLVER` and point `vault.payee.eth` at it from `/admin`):
+Vaults (`PayeeFactory`, its vault implementation, `PayeeVerifier` and `PayeeVaultResolver`; then set `NEXT_PUBLIC_VAULT_RESOLVER` and point `vault.payee.eth` at it from `/admin`):
 
 ```sh
 # Demo: WINDOW=900 (15 min), WITHDRAW_DELAY=60. Production: WINDOW=1209600 (14 days), WITHDRAW_DELAY=86400.
