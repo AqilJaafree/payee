@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="payee-logo.png" alt="Payee logo" width="480" />
+
 # Payee
 
 **The domain is the payee. AI agents pay a website at an address computed from its domain, so a hijacked server, a redirect or a swapped address can't divert the money.**
