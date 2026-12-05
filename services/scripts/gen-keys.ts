@@ -16,6 +16,13 @@ const ROLES = [
   "BUYER_AGENT", // agent buyer with a budget (DEMO-8)
   "ATTACKER", // attacker server's payTo (DEMO-2)
   "RELAYER", // pays gas for passkey wallets in the web app; can't sign for any wallet
+  // [Bloxchain] governed accounts (PRD 7.7, 11.3): the agent never holds Owner, Broadcaster or Recovery
+  "BLOX_OWNER", // buyer Account owner: mints it, approves held payments, sets budget and limit
+  "BLOX_RECOVERY", // buyer Account recovery
+  "BLOX_BROADCASTER", // submits signed meta-transactions; no policy of its own
+  "PAYEE_AGENT", // the agent: may sign payHost and request payHostHeld, nothing else
+  "TREASURY_OWNER", // seller treasury Account owner
+  "TREASURY_OPERATOR", // seller treasury operator
 ] as const;
 
 const envPath = fileURLToPath(new URL("../.env.keys", import.meta.url));
