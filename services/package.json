@@ -18,6 +18,8 @@
     "agent:live": "node --env-file=.env.events --conditions=source demo/agent.ts",
     "rehearse": "node --conditions=source demo/rehearse.ts",
     "events": "node --conditions=source demo/events.ts",
+    "blox:addresses": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --conditions=source scripts/blox-addresses.ts",
+    "blox:setup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --conditions=source scripts/blox-setup.ts",
     "vault-demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --conditions=source scripts/vault-demo.ts"
   },
   "dependencies": {
