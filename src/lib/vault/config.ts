@@ -10,6 +10,8 @@ export const vaultResolver = (process.env.NEXT_PUBLIC_VAULT_RESOLVER || undefine
 /** ERC-8004 Identity Registry (official Sepolia deployment, v2.0.0, by default on Sepolia). */
 export const agentRegistry = (process.env.NEXT_PUBLIC_ERC8004_IDENTITY ||
   (chain.id === 11155111 ? "0x8004A818BFB912233c491871b3d84c89A494BD9e" : undefined)) as Address | undefined;
+/** PayeeNames: writes real ENSv2 subnames so wallets and vaults show in the ENS app. */
+export const payeeNames = (process.env.NEXT_PUBLIC_PAYEE_NAMES || undefined) as Address | undefined;
 export const vaultsLive = !!(vaultFactory && vaultInitCodeHash);
 export const vaultParent = `vault.${process.env.NEXT_PUBLIC_ENS_PARENT || "payee"}.eth`;
 export const network = `eip155:${chain.id}`;

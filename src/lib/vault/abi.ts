@@ -59,6 +59,14 @@ export const payeeVaultAbi = parseAbi([
   "error OwnerChanged()",
 ]);
 
+/** PayeeNames: publishes `<host>.vault.payee.eth` as a real ENSv2 subname. */
+export const payeeNamesAbi = parseAbi([
+  "function publishHost(string host)",
+  "function isHostPublished(string host) view returns (bool)",
+  "error InvalidHost()",
+  "error AlreadyPublished()",
+]);
+
 /** ERC-8004 IdentityRegistry (v2.0.0): the agent wallet link. */
 export const identityRegistryAbi = parseAbi([
   "function ownerOf(uint256 agentId) view returns (address)",

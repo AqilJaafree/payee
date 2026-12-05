@@ -16,6 +16,9 @@ const ETH_REGISTRY = (process.env.NEXT_PUBLIC_ENS_ETH_REGISTRY || "0xd4ebcbbdf46
 const PARENT_LABEL = process.env.NEXT_PUBLIC_ENS_PARENT || "payee";
 const WALLET_RESOLVER = (process.env.NEXT_PUBLIC_WALLET_RESOLVER || undefined) as Address | undefined;
 const VAULT_RESOLVER = (process.env.NEXT_PUBLIC_VAULT_RESOLVER || undefined) as Address | undefined;
+/** PayeeNames: owns the ENSv2 registries that hold real `<label>.wallet.` and `<host>.vault.` subnames. */
+const PAYEE_NAMES = (process.env.NEXT_PUBLIC_PAYEE_NAMES || undefined) as Address | undefined;
+const namesAbi = parseAbi(["function vaultRegistry() view returns (address)", "function walletRegistry() view returns (address)"]);
 const ROLE_SET_RESOLVER = 1n << 24n;
 const ROLE_SET_SUBREGISTRY = 1n << 20n;
 const ADMIN = (role: bigint) => role << 128n;
@@ -29,6 +32,7 @@ const registryAbi = parseAbi([
   "function getResolver(string label) view returns (address)",
   "function hasRoles(uint256 anyId, uint256 roleBitmap, address account) view returns (bool)",
   "function setResolver(uint256 anyId, address resolver)",
+  "function setSubregistry(uint256 anyId, address registry)",
   "function getResource(uint256 anyId) view returns (uint256)",
   "function roles(uint256 resource, address account) view returns (uint256)",
   "function revokeRoles(uint256 anyId, uint256 roleBitmap, address account) returns (bool)",
@@ -44,10 +48,10 @@ const LOCK_STEPS: LockStep[] = [
   { key: "parent", what: "resolver and subregistry roles on " + PARENT_LABEL + ".eth (transfer and renewal unchanged)", registry: "eth", id: PARENT_LABEL, bitmap: PARENT_LOCK },
 ];
 
-type Branch = { label: string; want?: Address; what: string };
+type Branch = { label: string; want?: Address; what: string; names: "vaultRegistry" | "walletRegistry" };
 const BRANCHES: Branch[] = [
-  { label: "wallet", want: WALLET_RESOLVER, what: "PayeeWalletResolver (passkey wallets)" },
-  { label: "vault", want: VAULT_RESOLVER, what: "PayeeVaultResolver (domain vaults): set NEXT_PUBLIC_VAULT_RESOLVER" },
+  { label: "wallet", want: WALLET_RESOLVER, what: "PayeeWalletResolver (passkey wallets)", names: "walletRegistry" },
+  { label: "vault", want: VAULT_RESOLVER, what: "PayeeVaultResolver (domain vaults): set NEXT_PUBLIC_VAULT_RESOLVER", names: "vaultRegistry" },
 ];
 
 declare global {
@@ -61,6 +65,8 @@ export function EnsSetup() {
   const [held, setHeld] = useState<{ account: Address; steps: Record<string, bigint> } | null>(null);
   const [understood, setUnderstood] = useState(false);
   const [current, setCurrent] = useState<Record<string, Address>>({});
+  const [currentSub, setCurrentSub] = useState<Record<string, Address>>({});
+  const [wantSub, setWantSub] = useState<Record<string, Address>>({});
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
   const load = useCallback(async () => {
@@ -72,6 +78,16 @@ export function EnsSetup() {
         BRANCHES.map(async (b) => [b.label, await publicClient.readContract({ address: s, abi: registryAbi, functionName: "getResolver", args: [b.label] })] as const),
       );
       setCurrent(Object.fromEntries(entries));
+      const subs = await Promise.all(
+        BRANCHES.map(async (b) => [b.label, await publicClient.readContract({ address: s, abi: registryAbi, functionName: "getSubregistry", args: [b.label] })] as const),
+      );
+      setCurrentSub(Object.fromEntries(subs));
+      if (PAYEE_NAMES) {
+        const want = await Promise.all(
+          BRANCHES.map(async (b) => [b.label, await publicClient.readContract({ address: PAYEE_NAMES, abi: namesAbi, functionName: b.names })] as const),
+        );
+        setWantSub(Object.fromEntries(want));
+      }
     } catch (e) {
       setStatus({ kind: "error", text: errorText(e) });
     }
@@ -158,11 +174,21 @@ export function EnsSetup() {
       const id = BigInt(keccak256(toHex(b.label)));
       const allowed = await publicClient.readContract({ address: sub, abi: registryAbi, functionName: "hasRoles", args: [id, ROLE_SET_RESOLVER, account] });
       if (!allowed) throw new Error(`${account} can't set the resolver of ${b.label}.${PARENT_LABEL}.eth. Connect the owner wallet.`);
-      setStatus({ kind: "busy", text: `Confirm in your wallet: point ${b.label}.${PARENT_LABEL}.eth at ${b.want}` });
-      const hash = await wallet.writeContract({ account, address: sub, abi: registryAbi, functionName: "setResolver", args: [id, b.want] });
-      setStatus({ kind: "busy", text: "Waiting for confirmation…" });
-      await publicClient.waitForTransactionReceipt({ hash });
-      setStatus({ kind: "ok", text: `${b.label}.${PARENT_LABEL}.eth now uses the Payee resolver.`, hash });
+      let hash: `0x${string}` | undefined;
+      if (!same(current[b.label], b.want)) {
+        setStatus({ kind: "busy", text: `Confirm in your wallet: point ${b.label}.${PARENT_LABEL}.eth at ${b.want}` });
+        hash = await wallet.writeContract({ account, address: sub, abi: registryAbi, functionName: "setResolver", args: [id, b.want] });
+        setStatus({ kind: "busy", text: "Waiting for confirmation…" });
+        await publicClient.waitForTransactionReceipt({ hash });
+      }
+      const registry = wantSub[b.label];
+      if (registry && !same(currentSub[b.label], registry)) {
+        setStatus({ kind: "busy", text: `Confirm in your wallet: give ${b.label}.${PARENT_LABEL}.eth its subname registry ${registry}` });
+        hash = await wallet.writeContract({ account, address: sub, abi: registryAbi, functionName: "setSubregistry", args: [id, registry] });
+        setStatus({ kind: "busy", text: "Waiting for confirmation…" });
+        await publicClient.waitForTransactionReceipt({ hash });
+      }
+      setStatus({ kind: "ok", text: `${b.label}.${PARENT_LABEL}.eth now uses the Payee resolver and subname registry.`, hash });
       load();
     } catch (e) {
       setStatus({ kind: "error", text: errorText(e) });
@@ -177,16 +203,21 @@ export function EnsSetup() {
       ) : (
         <div className="app-table-wrap">
           <table className="app-table">
-            <thead><tr><th>Name</th><th>Resolver now</th><th>Should be</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Name</th><th>Resolver now</th><th>Should be</th><th>Subnames registry</th><th>Status</th><th /></tr></thead>
             <tbody>
               {BRANCHES.map((b) => {
                 const now = current[b.label];
-                const ok = !!(b.want && now && now.toLowerCase() === b.want.toLowerCase());
+                const subOk = !wantSub[b.label] || same(currentSub[b.label], wantSub[b.label]);
+                const ok = same(now, b.want) && subOk;
                 return (
                   <tr key={b.label}>
                     <td><b>{b.label}.{PARENT_LABEL}.eth</b></td>
                     <td>{now ? <AddressLink address={now} /> : "…"}</td>
                     <td>{b.want ? <AddressLink address={b.want} /> : <span className="app-fine">{b.what}</span>}</td>
+                    <td>
+                      {wantSub[b.label] ? <AddressLink address={wantSub[b.label]} /> : <span className="app-fine">set NEXT_PUBLIC_PAYEE_NAMES</span>}
+                      {wantSub[b.label] && !subOk && <span className="app-fine"> (now {currentSub[b.label] && currentSub[b.label] !== zeroAddress ? short(currentSub[b.label]) : "none"})</span>}
+                    </td>
                     <td>{ok ? <span className="app-pill is-ok">SET</span> : <span className="app-pill is-warn">{b.want ? "NOT SET" : "NOT DEPLOYED"}</span>}</td>
                     <td>
                       {!ok && b.want && (
@@ -204,7 +235,7 @@ export function EnsSetup() {
       )}
       {sub && sub !== zeroAddress && (
         <Lock
-          branchesSet={BRANCHES.every((b) => b.want && current[b.label]?.toLowerCase() === b.want.toLowerCase())}
+          branchesSet={BRANCHES.every((b) => same(current[b.label], b.want) && (!wantSub[b.label] || same(currentSub[b.label], wantSub[b.label])))}
           held={held}
           understood={understood}
           busy={status.kind === "busy"}
@@ -217,6 +248,8 @@ export function EnsSetup() {
     </Panel>
   );
 }
+
+const same = (a?: string, b?: string) => !!(a && b && a.toLowerCase() === b.toLowerCase());
 
 function Lock({
   branchesSet,
@@ -264,7 +297,7 @@ function Lock({
         <>
           <label className="app-check">
             <input type="checkbox" checked={understood} onChange={(e) => onUnderstood(e.target.checked)} disabled={!branchesSet} />
-            <span>{branchesSet ? "I understand this is permanent." : "Set both resolvers first."}</span>
+            <span>{branchesSet ? "I understand this is permanent." : "Set both branches (resolver and subname registry) first."}</span>
           </label>
           <button type="button" className="button app-danger" onClick={onLock} disabled={busy || !branchesSet || !understood}>
             Lock with owner wallet ({remaining.length} {remaining.length === 1 ? "transaction" : "transactions"})
