@@ -143,9 +143,9 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.1) asks for, as tasks. IDs match the P
 
 ### 3.4 x402 facilitator [M]
 
-- [ ] FCL-1 Self-host raid-guild `x402-facilitator-go` (backup Daydreams) on Sepolia, funded
-- [ ] FCL-2 `/supported` lists `eip155:11155111` `exact`; settle one payment to an undeployed vault (done on a Sepolia fork with the FCL-4 facilitator, `npm run rehearse`; repeat on Sepolia)
-- [ ] FCL-3 [C] Mainnet via Ultravioleta DAO after one tiny real payment
+- [x] ~~FCL-1 Self-host raid-guild `x402-facilitator-go` (backup Daydreams) on Sepolia, funded~~ superseded by FCL-4: our own facilitator, funded on Sepolia, settled every demo payment (FCL-2)
+- [x] FCL-2 `/supported` lists `eip155:11155111` `exact`; settle one payment to an undeployed vault (done on a Sepolia fork with the FCL-4 facilitator, `npm run rehearse`; repeat on Sepolia) — **Done on Sepolia Dec 5** with the FCL-4 facilitator: `/supported` lists `eip155:11155111` `exact`; `0xdfe1…283c` settled 0.005 USDC to the undeployed vault of `fresh.nizarsyahmi37.com`
+- [ ] FCL-3 [C] Mainnet via Ultravioleta DAO after one tiny real payment (after the hackathon: needs real money, the owner's call)
 - [x] FCL-4 Fallback ready: in-process TS `x402Facilitator` with `ExactEvmScheme` (`services/demo/facilitator.ts`)
 
 ### 3.5 Demo actors [M]
