@@ -4,11 +4,32 @@
 
 Payee lets an AI agent pay a website without trusting the website to say where the money goes. The payment address is computed from the domain the agent chose to call, so there is no published address for an attacker to replace.
 
-**The rule, in one sentence:** a payment for a request to a host may go only to `payeeAddress(host)`, an address the buyer computes from the host it chose to call. The full rule, normalisation, reason codes and verdict format are in [docs/SPEC.md](docs/SPEC.md), so anyone can implement it without our code.
+[Live app](https://payee.hackathn.xyz) · [Specification](docs/SPEC.md) · [Contracts on Sepolia](#deployments) · [Evidence](#evidence) · [Limitations](#limitations)
 
-We're building this at ETHGlobal Agentic Markets (Dec 3–10, 2026; hacking Dec 4–7). This document explains the idea, how it works between agents (tested end to end with the official x402 libraries), the demo, and the limits we know about. Feedback is welcome; the questions we most want answered are at the end.
+> **The rule, in one sentence:** a payment for a request to a host may go only to `payeeAddress(host)`, an address the buyer computes from the host it chose to call.
+>
+> The full rule, normalisation, reason codes and verdict format are in [docs/SPEC.md](docs/SPEC.md), so anyone can implement it without our code.
 
----
+Built at ETHGlobal Agentic Markets (Dec 3–10, 2026; hacking Dec 4–7). Tested end to end with the official x402 libraries, on a Sepolia fork and on Sepolia itself.
+
+## Contents
+
+- [The problem](#the-problem)
+- [The idea](#the-idea)
+- [How it works](#how-it-works)
+- [Agent-to-agent payments](#agent-to-agent-payments)
+- [Architecture](#architecture)
+- [Getting started](#getting-started)
+- [Deployments](#deployments)
+- [Evidence](#evidence)
+- [Demo](#demo)
+- [Limitations](#limitations)
+- [CROPS and the walkaway test](#crops-and-the-walkaway-test)
+- [Prior art](#prior-art)
+- [Who it's for](#who-its-for)
+- [Open questions](#open-questions)
+- [Acknowledgements](#acknowledgements)
+- [License](#license)
 
 ## The problem
 
@@ -26,7 +47,7 @@ A full takeover works the same way: the attacker changes one line and every agen
 
 As agents handle more money, "pay whatever the server says" becomes the biggest single point of failure in agent payments.
 
-## Why existing answers aren't enough
+### Why existing answers aren't enough
 
 Most of today's defences **store the right address somewhere, look it up, and compare.** That could be an allowlist, an on-chain agent registry, a naming-service profile, or a DNS record the seller publishes. A draft Ethereum standard goes further and ties the address to an agent's on-chain identity through a signed binding.
 
@@ -36,7 +57,7 @@ That helps, but:
 - Whoever controls the record controls the money. With an address published in DNS, whoever controls the domain's DNS at the moment of payment gets paid, at once.
 - Every payment depends on the lookup working.
 
-## Our insight
+## The idea
 
 Don't store the right address anywhere. **Compute it from the domain.**
 
@@ -81,7 +102,7 @@ A wallet name is never a payee. The check only trusts the vault derived from the
 
 **Agents without a domain** get a wallet. They can pay other sellers (with the check) and can send their own funds to their owner at any time, with no domain needed. What they can't have is a vault: money in a vault is released only to an owner who proves they control the domain. So if an owner wants to withdraw an agent's earnings from a vault, the agent needs a domain. Selling over x402 with Payee protection also needs a domain, because buyers derive the payee from the domain they call.
 
-## How it works between agents
+## Agent-to-agent payments
 
 Agent A (the buyer) wants a weather forecast from Agent B (the seller), which charges over x402.
 
@@ -99,6 +120,8 @@ Agent A (the buyer) wants a weather forecast from Agent B (the seller), which ch
 - **Tool servers (MCP):** for a remote tool server, the host is the server URL A was configured with. A local tool server running on A's own machine has no domain, so Payee doesn't apply. A gateway that resells many sellers' tools gets paid as itself.
 - **Payment types:** this works for x402's fixed-price and pay-up-to-a-limit payments, which name a recipient address. A payment network that settles for the merchant off-chain names no address, so Payee doesn't apply.
 
+### What we tested
+
 **What we ran (Dec 4).** We used the official x402 libraries (version 2) on a local copy of the Sepolia test network with real test USDC. One seller ran on `api.weather.example`. Our payment service ran on the same machine. Two buying agents called the same URL: one standard, one with the Payee check.
 
 | Case                                                                                                                | Standard agent        | Payee agent                                             |
@@ -114,30 +137,6 @@ Agent A (the buyer) wants a weather forecast from Agent B (the seller), which ch
 - **The obvious place for the check is the wrong place.** The client library's built-in "payment required" hook only sees the address after redirects, so a check written there would pass the redirect attack. Ours wraps the network call underneath the client, where the URL the agent asked for is still known. Nothing in x402 had to change.
 - **Paying an address with no contract deployed works.** The payment service only checks that the signed recipient equals the requested address.
 
-## Demo (3 minutes)
-
-**The domain is the payee.**
-
-1. You type your own domain. Its payment address appears instantly, computed in the browser. MetaMask sends to `yourdomain.com.vault.payee.eth`. Nothing was registered.
-2. Our buyer agent has a small budget and three weather sellers to choose from, all on domains we own. It tries the cheapest first.
-3. The cheapest seller's site redirects to an attacker's domain. A standard agent pays the attacker. Ours refuses, and its own log says why: "refused: REDIRECT_HOST_CHANGED, switching seller". The next seller doesn't use Payee, and the log says exactly that ("not using Payee", not "fraud") before skipping it. The third is paid straight into its domain's vault, which doesn't exist as a contract yet. Every decision is a hash and a comparison, never the language model.
-
-**Money that was already waiting.** 4. A second domain that never signed up already holds a payment. Its owner claims it live with a DNS proof and withdraws. The challenge window in the demo is a few minutes so you can watch it run; the real design is 14 days or more.
-
-**Where it leads:** because every domain already has an address, agents could pay any site, even one that never set up payments.
-
-## Who it's for
-
-- **Agent builders:** their agents stop paying hijackers, with zero lookups on honest payments.
-- **API sellers:** buyers can trust their address with no registration, and funds can arrive before they've set anything up.
-- **Agent wallets and agent frameworks:** the services that sign payments for many agents can enforce one rule for all of them. They are the only place the rule can be enforced.
-
-**How adoption starts, honestly:** nobody is protected until sellers adopt. Until then a mismatch means "this seller isn't using Payee", not proof of fraud, and our agent says so. Adopting is one setting for an x402 seller, but that alone won't make it happen. What would: agent wallets and frameworks refusing non-Payee addresses on routes they already allowlist, and sellers who want to be paid by their domain name in any wallet.
-
-## Business model
-
-We think of this as a public good with paid conveniences around it. The check is free, open source and offline; a security standard only works if nobody has to pay or trust a company to use it. Revenue would come from claim relays (we build the proof and pay the gas), hosted status APIs, monitoring for marketplaces, and alerts when someone challenges a domain you own: a challenge only protects an owner who notices it. Long term, the rule belongs in the x402 standard, agent frameworks and wallets; a startup can ship the reference implementation.
-
 ## Architecture
 
 | Part | Where | What it does |
@@ -152,9 +151,65 @@ We think of this as a public good with paid conveniences around it. The check is
 | Claim app | `src/app` (Next.js) | `/vault` lookup, DNSSEC claim built in the browser, owner tools, agent link. `/live` feed, passkey wallet, recovery, admin. |
 | Demo actors | `services/demo` | Facilitator, sellers, attacker, buyers, the budgeted agent, an events server, and a rehearsal on a Sepolia fork. |
 
-**Setup.** See [docs/SETUP.md](docs/SETUP.md) (keys, deploys, ENS), [contracts/README.md](contracts/README.md) (tests, deploys, using the contracts directly), [packages/README.md](packages/README.md) and [services/README.md](services/README.md). The whole demo runs locally with `anvil --fork-url <sepolia> --port 8546` and `cd services && npm run rehearse`.
+### Repository layout
 
-## Deployments (Sepolia)
+```
+contracts/   Solidity (Foundry): factory, vault, resolvers, verifier, passkey accounts
+packages/    @payee/verify (the check) and @payee/fetch (x402 client with the check underneath)
+services/    Demo actors: facilitator, sellers, attacker, buyers, agent, events server, rehearsal
+src/app/     Next.js app: /vault, /dashboard, /live, /recover, /admin, /api/relay
+docs/        SPEC.md (the rule), SETUP.md (keys, deploys, ENS), PRD.md
+```
+
+## Getting started
+
+**Requirements:** Node.js 22, and [Foundry](https://book.getfoundry.sh) for the contracts and the local rehearsal.
+
+```sh
+git clone --recurse-submodules https://github.com/AqilJaafree/payee.git
+cd payee
+```
+
+**Web app** (Sepolia by default):
+
+```sh
+cp .env.example .env.local   # contract addresses: see Deployments
+npm install
+npm run dev                  # http://localhost:3000
+```
+
+**Client packages:**
+
+```sh
+cd packages && npm install && npm test
+```
+
+**Contracts:**
+
+```sh
+cd contracts && forge test
+```
+
+**The whole demo, locally,** on a fork of Sepolia:
+
+```sh
+anvil --fork-url https://ethereum-sepolia-rpc.publicnode.com --port 8546 --silent &
+cd services && npm install && npm run rehearse
+```
+
+More detail: [docs/SETUP.md](docs/SETUP.md) (keys, deploys, ENS), [contracts/README.md](contracts/README.md) (tests, deploys, using the contracts directly), [packages/README.md](packages/README.md) and [services/README.md](services/README.md).
+
+## Deployments
+
+### Hosted
+
+| Service | URL | Notes |
+| --- | --- | --- |
+| Web app | [payee.hackathn.xyz](https://payee.hackathn.xyz) | The live site: claim app, `/live`, passkey wallets and the gas relayer (`/api/relay`) |
+| Events feed | [payee.hackathn.xyz/feed/events](https://payee.hackathn.xyz/feed/events) | Verdicts recorded by the demo buyers, for `/live` |
+| Mirror | [payee-landing.netlify.app](https://payee-landing.netlify.app) | Netlify, deploys from `main`; its `/live` reads the Railway events server ([services/README.md](services/README.md#hosted-events-server)) |
+
+### Contracts (Sepolia)
 
 Deployed through the deterministic CREATE2 deployer (no owner, no proxy); source verified on Sourcify (exact match).
 
@@ -169,7 +224,7 @@ Deployed through the deterministic CREATE2 deployer (no owner, no proxy); source
 | PayeeWalletResolver | [`0x9a8ee5Fe9388132c75d1CaE62bf86Bf7dd03de52`](https://sepolia.etherscan.io/address/0x9a8ee5Fe9388132c75d1CaE62bf86Bf7dd03de52) | `wallet.payee.eth` |
 | PayeeNames | [`0xaA8794c1c602bF64Ef5BD7f959621d6129Eb172B`](https://sepolia.etherscan.io/address/0xaA8794c1c602bF64Ef5BD7f959621d6129Eb172B) | Real ENSv2 subnames so wallets and vaults show in the ENS app; registries [`0xc60c…f4Ba`](https://sepolia.etherscan.io/address/0xc60c3a62d01F74a5d0615f0794c1b45cd660f4Ba) (`vault.`) and [`0x7562…dA18`](https://sepolia.etherscan.io/address/0x7562BCcAaD5c7DDA275C3dd3b35cEFFaD89bdA18) (`wallet.`) |
 
-## Window lengths
+### Demo parameters
 
 | | Real design | This build |
 | --- | --- | --- |
@@ -179,22 +234,9 @@ Deployed through the deterministic CREATE2 deployer (no owner, no proxy); source
 
 The demo values are set at deployment (`WINDOW`, `WITHDRAW_DELAY`, `RECOVERY_DELAY`) and can't be changed afterwards. A production deployment is a different factory at a different address.
 
-## Prior art
+## Evidence
 
-None of the parts is new. What we claim is only the combination: an address computed from the domain the buyer chose, money that waits there before the domain joins, and ownership that follows signed DNS over a public window.
-
-| Project | What it does | How Payee differs |
-| --- | --- | --- |
-| GuardRail Pay and other payee checkers (x402 Doctor, vet402) | Refuse a `payTo` that doesn't match an address stored somewhere | Nothing is stored: the address is computed from the host, so there is no record to replace, and honest payments need no lookup |
-| `x402payto1` (DNS payout record draft) | The seller publishes its payout address in DNS | A DNS hijack pays out at once. A claimed vault makes a hijack last the window, in public, contestable |
-| ethereum/ERCs#2132 (payee verification draft) | Binds a payee address to an agent identity with a signed binding | Needs the seller to register a binding first. Payee works for every domain, with nothing registered |
-| ZK Email | An email identity gets a claimable address | Same idea for domains, with DNSSEC instead of email signatures |
-| Drips | Funds wait for a code repository until its owner claims it | Same idea for domains and agent payments |
-| ENS gasless DNSSEC (ENSIP-17) | DNS names resolve in ENS through records in DNS | Payee proves DNSSEC on-chain to decide who owns a vault, and derives the address rather than reading it from DNS |
-
-## Claims
-
-Only what the build shows. Each claim names its evidence. The contracts are on Sepolia (see [Deployments](#deployments-sepolia)); the last rows link to live Sepolia state, and more are added as the demo runs.
+Only what the build shows. Each claim names its evidence. The contracts are on Sepolia (see [Deployments](#deployments)); the last rows link to live Sepolia state, and more are added as the demo runs.
 
 | Claim | Evidence |
 | --- | --- |
@@ -217,32 +259,23 @@ Only what the build shows. Each claim names its evidence. The contracts are on S
 | The deployed vault refuses an arbitrary hash (ERC-1271) | `npm run acceptance` (check 10) on the vault above |
 | The deployed contracts have no owner, admin or proxy, and the factory on Sepolia is built from this source | `npm run acceptance` (check 11a); `contracts/test/Requirements.t.sol` `test_FAC3_…` derives the live factory address from the source through the keyless deployer |
 
-## CROPS and the walkaway test
+## Demo
 
-The Ethereum Foundation names four properties not to trade off. Its walkaway test asks whether a thing keeps working if its builders disappear.
+The live demo takes three minutes.
 
-- **Censorship resistance.** Every domain has an address without asking anyone. Claims need only a DNSSEC proof checked on-chain. No Payee contract has an admin, upgrades or a pause. The team gives up the resolver and subregistry roles on `payee.eth`. The check runs locally, so nobody can be refused a check.
-- **Open source and free.** Everything is MIT. The rule is a public spec, and every service is self-hostable with no Payee account.
-- **Privacy.** The offline check sends nothing anywhere. The status check reads one public value from the buyer's own RPC. Verdicts carry no buyer identity. x402 payments themselves are public transfers.
-- **Security.** The check is a hash and a comparison; no language model decides anything. Every refusal can be re-checked from its evidence and pinned block. Fixed delays, no governance.
+**The domain is the payee.**
 
-**Walkaway test.** If we disappeared tomorrow:
-- vault addresses stay computable by anyone;
-- the contracts keep accepting claims, defences and withdrawals;
-- ENS keeps resolving through a resolver nobody controls;
-- the check keeps working from the spec.
+1. You type your own domain. Its payment address appears instantly, computed in the browser. MetaMask sends to `yourdomain.com.vault.payee.eth`. Nothing was registered.
+2. Our buyer agent has a small budget and three weather sellers to choose from, all on domains we own. It tries the cheapest first.
+3. The cheapest seller's site redirects to an attacker's domain. A standard agent pays the attacker. Ours refuses, and its own log says why: "refused: REDIRECT_HOST_CHANGED, switching seller". The next seller doesn't use Payee, and the log says exactly that ("not using Payee", not "fraud") before skipping it. The third is paid straight into its domain's vault, which doesn't exist as a contract yet. Every decision is a hash and a comparison, never the language model.
 
-What would stop: our hosted demo, facilitator and relayer. Each can be replaced by anyone running the code in this repo.
+**Money that was already waiting.**
 
-## Acknowledgements
+4. A second domain that never signed up already holds a payment. Its owner claims it live with a DNS proof and withdraws. The challenge window in the demo is a few minutes so you can watch it run; the real design is 14 days or more.
 
-ENSign was an idea reference for naming. No ENSign code is used.
+**Where it leads:** because every domain already has an address, agents could pay any site, even one that never set up payments.
 
-## License
-
-MIT, for every file ([LICENSE](LICENSE)). We pledge never to relicense this code under more restrictive terms.
-
-## What we're honest about
+## Limitations
 
 - **Sellers have to adopt it.** Until a seller uses its Payee address, a mismatch only means "not using Payee". Buyers choose whether to refuse or warn.
 - **Claims need DNSSEC.** Many domains don't have it on yet (it's one click on Cloudflare). Domains without it can't claim yet.
@@ -261,7 +294,51 @@ MIT, for every file ([LICENSE](LICENSE)). We pledge never to relicense this code
 - **Wallet names are first come, first served.** An app can show whether a name looks free, but only the registrar contract decides, so two people racing for the same name can't both get it.
 - **Only the signer can enforce it.** The payment service that settles a payment can't protect buyers from a hijack, because the attacker chooses the service.
 
-## Questions we'd like feedback on
+## CROPS and the walkaway test
+
+The Ethereum Foundation names four properties not to trade off. Its walkaway test asks whether a thing keeps working if its builders disappear.
+
+- **Censorship resistance.** Every domain has an address without asking anyone. Claims need only a DNSSEC proof checked on-chain. No Payee contract has an admin, upgrades or a pause. The team gives up the resolver and subregistry roles on `payee.eth`. The check runs locally, so nobody can be refused a check.
+- **Open source and free.** Everything is MIT. The rule is a public spec, and every service is self-hostable with no Payee account.
+- **Privacy.** The offline check sends nothing anywhere. The status check reads one public value from the buyer's own RPC. Verdicts carry no buyer identity. x402 payments themselves are public transfers.
+- **Security.** The check is a hash and a comparison; no language model decides anything. Every refusal can be re-checked from its evidence and pinned block. Fixed delays, no governance.
+
+**Walkaway test.** If we disappeared tomorrow:
+- vault addresses stay computable by anyone;
+- the contracts keep accepting claims, defences and withdrawals;
+- ENS keeps resolving through a resolver nobody controls;
+- the check keeps working from the spec.
+
+What would stop: our hosted demo, facilitator and relayer. Each can be replaced by anyone running the code in this repo.
+
+## Prior art
+
+None of the parts is new. What we claim is only the combination: an address computed from the domain the buyer chose, money that waits there before the domain joins, and ownership that follows signed DNS over a public window.
+
+| Project | What it does | How Payee differs |
+| --- | --- | --- |
+| GuardRail Pay and other payee checkers (x402 Doctor, vet402) | Refuse a `payTo` that doesn't match an address stored somewhere | Nothing is stored: the address is computed from the host, so there is no record to replace, and honest payments need no lookup |
+| `x402payto1` (DNS payout record draft) | The seller publishes its payout address in DNS | A DNS hijack pays out at once. A claimed vault makes a hijack last the window, in public, contestable |
+| ethereum/ERCs#2132 (payee verification draft) | Binds a payee address to an agent identity with a signed binding | Needs the seller to register a binding first. Payee works for every domain, with nothing registered |
+| ZK Email | An email identity gets a claimable address | Same idea for domains, with DNSSEC instead of email signatures |
+| Drips | Funds wait for a code repository until its owner claims it | Same idea for domains and agent payments |
+| ENS gasless DNSSEC (ENSIP-17) | DNS names resolve in ENS through records in DNS | Payee proves DNSSEC on-chain to decide who owns a vault, and derives the address rather than reading it from DNS |
+
+## Who it's for
+
+- **Agent builders:** their agents stop paying hijackers, with zero lookups on honest payments.
+- **API sellers:** buyers can trust their address with no registration, and funds can arrive before they've set anything up.
+- **Agent wallets and agent frameworks:** the services that sign payments for many agents can enforce one rule for all of them. They are the only place the rule can be enforced.
+
+**How adoption starts, honestly:** nobody is protected until sellers adopt. Until then a mismatch means "this seller isn't using Payee", not proof of fraud, and our agent says so. Adopting is one setting for an x402 seller, but that alone won't make it happen. What would: agent wallets and frameworks refusing non-Payee addresses on routes they already allowlist, and sellers who want to be paid by their domain name in any wallet.
+
+### Business model
+
+We think of this as a public good with paid conveniences around it. The check is free, open source and offline; a security standard only works if nobody has to pay or trust a company to use it. Revenue would come from claim relays (we build the proof and pay the gas), hosted status APIs, monitoring for marketplaces, and alerts when someone challenges a domain you own: a challenge only protects an owner who notices it. Long term, the rule belongs in the x402 standard, agent frameworks and wallets; a startup can ship the reference implementation.
+
+## Open questions
+
+Feedback is welcome. These are the questions we most want answered:
 
 1. Does "your domain already has an address" land in the first minute, without anyone explaining CREATE2?
 2. Is "with a DNS record a hijack pays out instantly; with a claimed vault it has to last weeks, in public, and the owner can contest it" a convincing answer to "why not just publish the address in DNS"?
@@ -272,6 +349,14 @@ MIT, for every file ([LICENSE](LICENSE)). We pledge never to relicense this code
 7. Closest relatives we name: payee checkers that demo the same refusal, the DNS payout-record draft, the agent-identity binding draft, wallets tied to an email address, and funding tools that hold money for a code repository until its owner claims it. Are we missing one a judge will raise?
 8. If you were a judge, what is the one question that would sink this?
 
+## Acknowledgements
+
+ENSign was an idea reference for naming. No ENSign code is used.
+
+## License
+
+MIT, for every file ([LICENSE](LICENSE)). We pledge never to relicense this code under more restrictive terms.
+
 ---
 
-_Built during ETHGlobal Agentic Markets 2026. Open source (MIT)._
+_Built during ETHGlobal Agentic Markets 2026._
