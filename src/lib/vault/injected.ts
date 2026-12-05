@@ -11,9 +11,13 @@ import { chain } from "@/lib/wallet/chain";
  */
 export function useInjectedWallet() {
   const [account, setAccount] = useState<Address | null>(null);
+  // Known only after mount, so server and first client render agree.
+  const [available, setAvailable] = useState(false);
 
   useEffect(() => {
     const eth = typeof window !== "undefined" ? window.ethereum : undefined;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the browser wallet after mount
+    setAvailable(!!eth);
     if (!eth) return;
     const onAccounts = (a: unknown) => setAccount(Array.isArray(a) && a[0] ? getAddress(a[0] as string) : null);
     eth.request({ method: "eth_accounts" }).then(onAccounts).catch(() => {});
@@ -30,5 +34,5 @@ export function useInjectedWallet() {
     return { wallet, account: getAddress(a) };
   }, []);
 
-  return { account, connect, available: typeof window !== "undefined" && !!window.ethereum };
+  return { account, connect, available };
 }
