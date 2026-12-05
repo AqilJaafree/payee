@@ -1,0 +1,21 @@
+{
+  "account": "0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c",
+  "host": "treasury.nizarsyahmi37.com",
+  "vault": "0x282E3962A5B1b54FEB377db958f73D821c0F2E50",
+  "flows": {
+    "setup": {
+      "ok": true,
+      "at": "2026-12-06T03:58:28.051Z"
+    },
+    "S1": {
+      "ok": true,
+      "tx": "0x976f1418c2c4cec67c018c4bb3cdd8c2357e81f03963b332c565190ec5e0a69b",
+      "link": "https://sepolia.etherscan.io/tx/0x976f1418c2c4cec67c018c4bb3cdd8c2357e81f03963b332c565190ec5e0a69b",
+      "txId": "3",
+      "to": "0xA133E3796d396998b104d36Ba05d1E06f45e3072",
+      "amount": "10000",
+      "direct": "reverted https://sepolia.etherscan.io/tx/0x55b7970358e8f1d46f7e3a0e6eb80c5953a5a82487fab2886af552405427c2c7",
+      "at": "2026-12-06T03:59:50.904Z"
+    }
+  }
+}
