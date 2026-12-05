@@ -21,6 +21,8 @@
     "vault-demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --conditions=source scripts/vault-demo.ts"
   },
   "dependencies": {
+    "@bloxchain/contracts": "2.0.0",
+    "@bloxchain/sdk": "2.0.2",
     "@ensdomains/dnsprovejs": "1.0.1",
     "@x402/core": "2.33.0",
     "@x402/evm": "2.33.0",
