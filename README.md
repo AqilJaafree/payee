@@ -194,7 +194,7 @@ None of the parts is new. What we claim is only the combination: an address comp
 
 ## Claims
 
-Only what the build shows. Each claim names its evidence. The contracts are on Sepolia (see [Deployments](#deployments-sepolia)); links to live transactions are added as the demo runs them.
+Only what the build shows. Each claim names its evidence. The contracts are on Sepolia (see [Deployments](#deployments-sepolia)); the last rows link to live Sepolia state, and more are added as the demo runs.
 
 | Claim | Evidence |
 | --- | --- |
@@ -209,6 +209,10 @@ Only what the build shows. Each claim names its evidence. The contracts are on S
 | `<host>.vault.payee.eth` resolves to the vault for any host | `contracts/test/PayeeVaultResolver.t.sol`; resolution through the Universal Resolver on a fork |
 | `*.vercel.app` is refused (`SHARED_HOST`) | `check.test.ts` |
 | The check is offline-fast | `packages/verify/test/perf.test.ts`: offline p99 under 10 ms, status p95 under 1 s |
+| On Sepolia, the browser library, the deployed factory and ENS give the same address for a host nobody has used | `cd services && npm run acceptance` (check 1): `payeeAddress`, [`PayeeFactory.addressOf`](https://sepolia.etherscan.io/address/0xec9E37B1Fc22C3472593d443141621B6343Fb4e7#readContract) and `getEnsAddress("<host>.vault.payee.eth")` through the ENSv2 Universal Resolver |
+| A DNSSEC claim on a real domain became final after the window, and the claimant owns the vault | `nizarsyahmi37.com`: [claim](https://sepolia.etherscan.io/tx/0x308ffa19b8077423a86e2cd7d3967ee059464807db8d86c6aa35daa818710f0d), [finalise](https://sepolia.etherscan.io/tx/0x8027f6ced826cce3d8953d6b114a0002d8136777aa7e493117840246ef50f0be), vault [`0x1314…8c0c`](https://sepolia.etherscan.io/address/0x13144bAa6a3631B75568564948549d3bD1Da8c0c) |
+| The deployed vault refuses an arbitrary hash (ERC-1271) | `npm run acceptance` (check 10) on the vault above |
+| The deployed contracts have no owner, admin or proxy, and the factory on Sepolia is built from this source | `npm run acceptance` (check 11a); `contracts/test/Requirements.t.sol` `test_FAC3_…` derives the live factory address from the source through the keyless deployer |
 
 ## CROPS and the walkaway test
 
