@@ -186,7 +186,9 @@ The Payee check runs in the buyer's software. If the agent is compromised, so is
 
 The R2 and R3 verdict files are in [services/blox/runs/verdicts/](services/blox/runs/verdicts/). Each has a `chain` step that points at the inner outcome, and each recomputes to its `id`.
 
-**The seller side.** A vault can also be owned by a governed account. The treasury Account's operator claims the host, finalises the claim and runs withdrawals the owner already approved. Anything that could send money somewhere new waits a day for the owner: a `requestWithdraw`, whose recipient is free, and any USDC payout. The treasury Account claimed `treasury.nizarsyahmi37.com` this way and owns its vault ([claim](https://sepolia.etherscan.io/tx/0xcc1d60e265805811147b3a98fcabc187ce332238ae1dd0340e08f73544e97de9), [finalise](https://sepolia.etherscan.io/tx/0xf0c025e723df7cd2b7962ef20a11029c882c506d721356631478d1fd3817a816)).
+**The seller side.** A vault can also be owned by a governed account. The treasury Account's operator claims the host, finalises the claim and runs withdrawals the owner already approved. Anything that could send money somewhere new waits a day for the owner: a `requestWithdraw`, whose recipient is free, and any USDC payout. The treasury Account claimed `treasury.nizarsyahmi37.com` this way and owns its vault ([claim](https://sepolia.etherscan.io/tx/0xcc1d60e265805811147b3a98fcabc187ce332238ae1dd0340e08f73544e97de9), [finalise](https://sepolia.etherscan.io/tx/0xf0c025e723df7cd2b7962ef20a11029c882c506d721356631478d1fd3817a816)). The operator's ERC-8004 agent 11948 has that vault as its wallet: the treasury approved the link through the same governed path ([approve](https://sepolia.etherscan.io/tx/0xabaca7f50bdce074b8436969b18f39c5b69ecd62d7161015548c5ca8681f16c9), [`setAgentWallet`](https://sepolia.etherscan.io/tx/0xe7f0d598f621ac3750c3ef5d4ef19dd240b3cb3fd9b9bf407d06f141d0d147d0)).
+
+**In the app.** `/governance` lists what waits on both Accounts, with a countdown, the Payee status of each held payment's host, and Approve / Cancel for the owner. `/vault` marks a vault whose owner is a governed Account.
 
 **One deviation.** A 1-day lock can't elapse before submission. So the starting budget (2 USDC) and routine limit (1 USDC) were set once by an owner-signed meta-transaction, and that permission was then removed. From then on both change only on the time-locked path; a raise to 2 USDC is pending.
 
@@ -214,7 +216,7 @@ What worked, what we built around, and what cost us time: [FEEDBACK.md](FEEDBACK
 | `PayeeAccountFactory`, `PayeeAccount` | `contracts/src/` | Passkey wallets named `<name>.wallet.payee.eth`, with recovery by up to 7 guardians and a threshold (default two-thirds). |
 | `@payee/verify` | `packages/verify` | The check (TypeScript, depends only on viem): host normalisation, `payeeAddress`, reason codes, verdicts. |
 | `@payee/fetch` | `packages/fetch` | `payeeFetch()`: the x402 fetch client with the check underneath, before any signature. A2A and MCP guards. |
-| Claim app | `src/app` (Next.js) | `/vault` lookup, DNSSEC claim built in the browser, owner tools, agent link. `/live` feed, passkey wallet, recovery, admin. |
+| Claim app | `src/app` (Next.js) | `/vault` lookup, DNSSEC claim built in the browser, owner tools, agent link. `/live` feed, `/governance` (held actions on the Bloxchain Accounts), passkey wallet, recovery, admin. |
 | `PayeeRouter` | `contracts/src/PayeeRouter.sol` | **[Bloxchain]** The Payee rule for any account: `payHost` pays only the host's vault, within the caller's routine limit; `payHostHeld` has no limit, for payments a person approved. No owner, holds nothing. |
 | Governed buyer | `services/blox`, `services/scripts/blox-*.ts`, `services/demo/{agent-blox,broadcaster,payee-onchain}.ts` | **[Bloxchain]** Mints and configures the buyer `BasicAccount`, runs the governed flows, the agent that signs only `payHost`, its broadcaster, and the `payee-onchain` x402 scheme. |
 | Demo actors | `services/demo` | Facilitator, sellers, attacker, buyers, the budgeted agent, an events server, and a rehearsal on a Sepolia fork. |
@@ -225,7 +227,7 @@ What worked, what we built around, and what cost us time: [FEEDBACK.md](FEEDBACK
 contracts/   Solidity (Foundry): factory, vault, resolvers, verifier, passkey accounts
 packages/    @payee/verify (the check) and @payee/fetch (x402 client with the check underneath)
 services/    Demo actors: facilitator, sellers, attacker, buyers, agent, events server, rehearsal
-src/app/     Next.js app: /vault, /dashboard, /live, /recover, /admin, /api/relay
+src/app/     Next.js app: /vault, /dashboard, /live, /governance, /recover, /admin, /api/relay
 docs/        SPEC.md (the rule), SETUP.md (keys, deploys, ENS), PRD.md
 ```
 

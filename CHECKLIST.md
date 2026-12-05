@@ -190,7 +190,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.2-bloxchain, which extends v1.1) asks 
 - [x] 7. DNSSEC claim on a team domain opens a challenge; `finalizeClaim` after the window makes `ownerOf` = claimant (`nizarsyahmi37.com` on Sepolia: claim `0x308f…0f0d`, finalise `0x8027…f0be`; README → Claims)
 - [ ] 8. Attacker claim shows `changePending` on Sepolia; Foundry: fresh defence cancels, stale defence and non-fresh finalise rejected (Foundry half passes: `test_hijackIsDefendedWithFresherProof`, `test_defenceClosesWithWindow`, `test_finalizeNeedsProofSignedAfterEndMinusV`; Sepolia half: `npm run vault-demo -- hijack <host>` once the TXT names ATTACKER)
 - [ ] 9. Pre-claim payment withdrawn after delay; early execution fails; guardian can cancel (`npm run vault-demo -- claim|finalize|withdraw fresh.nizarsyahmi37.com`: its vault holds 0.025 USDC paid before any claim; needs TXT `_payee.fresh.nizarsyahmi37.com` = `payee=<SELLER_OWNER>`)
-- [ ] 10. `isValidSignature(<arbitrary>)` not magic; `getAgentWallet(agentId)` = seller vault (or rewritten openly) (passes locally on a fork; on Sepolia `isValidSignature(<arbitrary>)` = `0xffffffff` on the `nizarsyahmi37.com` vault, `npm run acceptance` check 10; `getAgentWallet` needs an agent linked on Sepolia)
+- [x] 10. `isValidSignature(<arbitrary>)` not magic; `getAgentWallet(agentId)` = seller vault (or rewritten openly) (both pass on Sepolia, `npm run acceptance` check 10: `isValidSignature(<arbitrary>)` = `0xffffffff` on the `nizarsyahmi37.com` vault; `getAgentWallet(11948)` = the vault of `treasury.nizarsyahmi37.com`)
 - [ ] 11. No owner/admin/proxy in factory, vault, resolver, registrar; team holds no resolver/subregistry roles on the three names (role reads) (contracts half passes on Sepolia, `npm run acceptance` 11a; roles half waits for RES-5, 11b)
 - [x] 12. SDK refuses `*.vercel.app` with `SHARED_HOST` (passes, `npm run acceptance` 12a); MetaMask resolves `<new host>.vault.payee.eth` to `payeeAddress(host)` (Dec 5: MetaMask on Sepolia resolved `nizarsyahmi37.com.vault.payee.eth` and sent 0.001 ETH to the vault `0x1314…8c0c`, tx `0x41ac…4ebf`)
 
@@ -204,7 +204,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.2-bloxchain, which extends v1.1) asks 
 - [x] Re-check the ENS deployments page before judging (Sepolia ENSv2 may be redeployed) (Dec 6: ENSv2 Sepolia ETHRegistry `0xd4eb…8b4` and UniversalResolverV2 `0x24e1…2d72` unchanged; `npm run acceptance` resolves through them. Check again on judging day)
 - [x] Small, frequent commits; nothing before Dec 4, 01:00 KL (NFR-7) (first commit Dec 4, 01:20 KL)
 - [ ] **[Bloxchain]** 14. Separate 2–4 minute Bloxchain video (PRD 14.1)
-- [ ] **[Bloxchain]** Root-level `FEEDBACK.md` in the repo (NFR-8)
+- [x] **[Bloxchain]** Root-level `FEEDBACK.md` in the repo (NFR-8)
 - [ ] **[Bloxchain]** Bloxchain Builder Feedback Form submitted with the repo URL and the `FEEDBACK.md` link (NFR-8)
 - [ ] **[Bloxchain]** Submission write-up notes the form completion (NFR-8)
 
@@ -277,7 +277,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.2-bloxchain, which extends v1.1) asks 
 - [x] TRS-1 Mint the treasury Account (Owner, Operator, Broadcaster) (0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c from TREASURY_OWNER; operator TREASURY_OPERATOR, broadcaster BLOX_BROADCASTER; `npm run blox:treasury -- setup`)
 - [x] TRS-2 Whitelist `PayeeFactory.claim`, `PayeeVault.requestWithdraw` / `cancelWithdraw` / `executeWithdraw`; outside payouts held for review (operator signs claim / finalizeClaim / executeWithdraw / cancelWithdraw; requestWithdraw and USDC.transfer are request-only for the operator, approved or cancelled by the owner after 1 day, because their recipient is free)
 - [x] TRS-3 TXT `_payee.<team host>` = `payee=<treasury>`; claim through the Account; finalise; `ownerOf(host) == treasury` (B5) (claim 0xcc1d60e2…7de9 and finalise 0xf0c025e7…a816, both signed by the operator through the Account; ownerOf(treasury.nizarsyahmi37.com) = 0xEeFAB256…066c)
-- [ ] TRS-4 Seller's ERC-8004 agent wallet linked to the same vault (VLT-4) (after TRS-3)
+- [x] TRS-4 Seller's ERC-8004 agent wallet linked to the same vault (VLT-4) (agent 11948, owned by the operator; the treasury approved the link through an operator-signed meta-transaction, then `setAgentWallet`; `getAgentWallet(11948)` = 0x282E…2E50; `npm run blox:treasury -- agent`)
 
 ### 9.5 Off-chain [M unless marked]
 
@@ -287,8 +287,8 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.2-bloxchain, which extends v1.1) asks 
 - [x] BLX-4 `services/demo/facilitator.ts`: `payee-onchain` scheme (verify `Paid` event + replay guard; settle no-op) (POST /payee-onchain/verify; `payee-onchain` listed in /supported)
 - [x] BLX-5 `@payee/verify` tests: `payee-onchain` entries matched and refused like `exact` (4 tests in packages/verify/test/check.test.ts; the check needed no change, since it never reads `scheme`)
 - [x] BLX-6 Setup scripts: mint, configure, stage time-locked actions (services/scripts/blox-setup.ts, `npm run blox:setup`; converges)
-- [ ] BLX-7 [S] `/governance`: held actions on both Accounts, countdown, Owner Approve / Cancel, history with Etherscan links; Payee status of each held payment's host
-- [ ] BLX-8 [S] `/vault` shows when a vault's owner is a governed Account
+- [x] BLX-7 [S] `/governance`: held actions on both Accounts, countdown, Owner Approve / Cancel, history with Etherscan links; Payee status of each held payment's host (src/components/app/governance-app.tsx; records read as an `eth_call` from the owner; history links each address and the Account's Etherscan page, since records don't carry a transaction hash)
+- [x] BLX-8 [S] `/vault` shows when a vault's owner is a governed Account ("Owner · governed", plus a Governed by row: version, owner key, time-lock, link to `/governance`)
 - [x] BLX-9 Verdict files for on-chain refusals with a `chain` step pointing at the inner outcome (B7) (R2, R3: services/blox/runs/verdicts/)
 - [x] `services/scripts/acceptance.ts`: checks B1–B9 (B1, B2, B3, B4, B6, B7 read from Sepolia and the run file, all PASS; B5, B8 and B9 are not on-chain checks)
 - [x] `src/lib/vault/config.ts`: router and Account addresses (Bloxchain's own addresses from the official JSON) (`payeeRouter`, `buyerAccount`; env overrides `NEXT_PUBLIC_PAYEE_ROUTER`, `NEXT_PUBLIC_BLOX_BUYER_ACCOUNT`)
