@@ -807,6 +807,20 @@ h1 > span { color: var(--cyan); }
 .app-manual[open] { display: grid; gap: 10px; }
 .app-manual[open] > p { margin: 10px 0 0; }
 
+/* Vault page: who signs (Payee passkey wallet or browser wallet) */
+.app-signer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; }
+.app-signer > span { font: 10px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); margin-right: 4px; }
+.app-signer button, .app-signer-link {
+  display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--line);
+  background: transparent; color: var(--text-2); font: 12px var(--mono); cursor: pointer; text-decoration: none;
+  transition: border-color 0.15s, color 0.15s, background 0.15s; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.app-signer b { color: var(--paper); font-weight: 600; }
+.app-signer small { font-size: 9px; letter-spacing: 0.12em; color: var(--text-3); }
+.app-signer button:hover, .app-signer-link:hover { border-color: var(--cyan); color: var(--paper); }
+.app-signer button[aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); background: color-mix(in srgb, var(--cyan) 10%, transparent); }
+.app-signer button:focus-visible, .app-signer-link:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
 /* Guardians: list, threshold, approval progress */
 .app-geditor { display: grid; gap: 10px; }
 .app-glist { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
@@ -826,4 +840,59 @@ h1 > span { color: var(--cyan); }
 .app-gbar span.is-on { background: var(--cyan); }
 .app-guardian-cell { display: grid; gap: 2px; }
 .app-guardian-cell b { font: 600 11px var(--mono); color: var(--text-2); }
+
+/* Vault: withdrawals, agent link, text records */
+.app-flow { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); counter-reset: flow; }
+.app-flow li { position: relative; display: grid; gap: 2px; padding: 10px 14px 10px 0; border-top: 2px solid var(--line); counter-increment: flow; }
+.app-flow li:first-child { border-top-color: var(--cyan); }
+.app-flow li::before { content: "0" counter(flow); font: 600 10px var(--mono); color: var(--cyan); letter-spacing: 0.1em; }
+.app-flow b { font-size: 14px; color: var(--paper); }
+.app-flow span { font-size: 12px; color: var(--text-3); }
+.app-wform { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 12px; align-items: end; margin-bottom: 18px; }
+.app-wfield { display: grid; gap: 6px; min-width: 0; }
+.app-wlabel { font: 600 11px var(--mono); letter-spacing: 0.06em; color: var(--paper); }
+.app-wlabel .app-optional { margin-left: 6px; }
+.app-wsubmit { height: 46px; white-space: nowrap; }
+.app-seg { display: flex; border: 1px solid var(--line); height: 46px; }
+.app-seg button { display: grid; align-content: center; gap: 1px; padding: 0 16px; border: 0; background: transparent; color: var(--text-2); font: 600 12px var(--mono); cursor: pointer; text-align: left; }
+.app-seg button + button { border-left: 1px solid var(--line); }
+.app-seg button small { font: 400 10px var(--mono); color: var(--text-3); }
+.app-seg button[aria-checked="true"] { background: color-mix(in srgb, var(--cyan) 12%, transparent); color: var(--cyan); }
+.app-seg button:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.app-input-group { position: relative; }
+.app-input-group .app-input { padding-right: 56px; }
+.app-input-group .app-textbtn { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); }
+.app-agent { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 32px; align-items: start; margin-top: 16px; }
+.app-agent-form { display: grid; gap: 14px; }
+.app-agent-form > .button { justify-self: start; }
+.app-agent-card { padding: 12px 14px; border: 1px dashed var(--line); }
+.app-inline-pill { margin-left: 8px; }
+.app-agent-steps { margin-top: 0; }
+.app-agent-steps small { display: block; font-size: 12px; color: var(--text-3); }
+.app-records { list-style: none; margin: 14px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.app-records li { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 48px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.app-records li.is-editing { grid-template-columns: 140px minmax(0, 1fr); }
+.app-record-key { font: 10px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); }
+.app-record-value { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.app-record-value a { font: 13px var(--mono); }
+.app-record-avatar { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.app-record-avatar img { width: 28px; height: 28px; object-fit: cover; border: 1px solid var(--line); flex: none; }
+.app-record-edit { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+.app-record-edit .app-input, .app-record-new .app-input { height: 40px; font-size: 13px; }
+.app-record-edit .button, .app-record-new .button { height: 40px; padding: 0 16px; }
+.app-record-new { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; gap: 8px; margin-top: 14px; }
+@media (max-width: 900px) {
+  .app-wform { grid-template-columns: 1fr 1fr; }
+  .app-wfield-wide, .app-wsubmit { grid-column: 1 / -1; }
+  .app-agent { grid-template-columns: 1fr; gap: 20px; }
+}
+@media (max-width: 640px) {
+  .app-flow { grid-template-columns: 1fr; }
+  .app-flow li { border-top: 0; border-left: 2px solid var(--line); padding: 8px 0 8px 14px; }
+  .app-flow li:first-child { border-left-color: var(--cyan); }
+  .app-wform { grid-template-columns: 1fr; }
+  .app-records li, .app-records li.is-editing { grid-template-columns: 1fr auto; }
+  .app-record-key { grid-column: 1 / -1; }
+  .app-record-edit, .app-record-new { grid-template-columns: 1fr; }
+}
 .app-gadd .button { height: 46px; padding: 0 20px; }

@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MIT
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useListControls } from "./list-controls";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   BaseError,
+  parseAbi,
+  encodeFunctionData,
   ContractFunctionRevertedError,
   erc20Abi,
   formatUnits,
@@ -16,11 +20,12 @@ import {
   type Hex,
 } from "viem";
 import { addressUrl, chain, publicClient, usdcAddress } from "@/lib/wallet/chain";
-import { ERROR_TEXT, STATUS, identityRegistryAbi, payeeFactoryAbi, payeeVaultAbi, type HostStatusName } from "@/lib/vault/abi";
-import { agentRegistry, hostHash, normalizeHost, vaultFactory, vaultOf, vaultParent, vaultsLive } from "@/lib/vault/config";
-import { useInjectedWallet } from "@/lib/vault/injected";
+import { ERROR_TEXT, STATUS, identityRegistryAbi, payeeFactoryAbi, payeeNamesAbi, payeeVaultAbi, type HostStatusName } from "@/lib/vault/abi";
+import { agentRegistry, hostHash, normalizeHost, payeeNames, vaultFactory, vaultOf, vaultParent, vaultsLive } from "@/lib/vault/config";
+import { useVaultSigner, type VaultSigner } from "@/lib/vault/signer";
 import { buildProof, dsFreshness, type BuiltProof } from "@/lib/vault/proof";
-import { AddressLink, Copy, Panel, StatusLine, eth, formatWait, short, type Status } from "./ui";
+import { ProofChain, VaultField } from "./visuals";
+import { AddressLink, Copy, Empty, Panel, Stat, StatusLine, eth, formatWait, short, type Status } from "./ui";
 
 type Withdrawal = { id: number; token: Address; to: Address; amount: bigint; executeAt: bigint; epoch: bigint; done: boolean };
 type HostState = {
@@ -72,7 +77,7 @@ export function VaultApp() {
   const [state, setState] = useState<HostState | null>(null);
   const [loadError, setLoadError] = useState("");
   const [, tick] = useState(0);
-  const wallet = useInjectedWallet();
+  const wallet = useVaultSigner([state?.owner, state?.guardian, state?.challenge.challenger]);
 
   const load = useCallback(async () => {
     if (!host || !vaultsLive || !vaultFactory) return;
@@ -160,11 +165,12 @@ export function VaultApp() {
 
   const now = state ? state.chainTime + Math.floor((Date.now() - state.readAt) / 1000) : 0;
   const me = wallet.account;
-  const isOwner = !!(state && me && state.owner !== zeroAddress && me === state.owner);
-  const isGuardian = !!(state && me && state.guardian !== zeroAddress && me === state.guardian);
+  const isOwner = !!(state && me && state.owner !== zeroAddress && me.toLowerCase() === state.owner.toLowerCase());
+  const isGuardian = !!(state && me && state.guardian !== zeroAddress && me.toLowerCase() === state.guardian.toLowerCase());
 
   return (
     <div className="app-dash">
+      <VaultField address={(host && vaultOf(host)) || undefined} />
       <form className="app-lookup" onSubmit={submit}>
         <label htmlFor="vault-host" className="app-kicker">
           <span className="status-light" /> VAULT LOOKUP · {chain.name.toUpperCase()}
@@ -203,6 +209,7 @@ export function VaultApp() {
                 <Copy value={`${host}.${vaultParent}`} label="Copy ENS name" />
               </p>
               <p className="app-fine">Derived in your browser: CREATE2(factory, keccak256(&ldquo;{host}&rdquo;)). It exists before anyone deploys or claims it.</p>
+              <SignerSwitch wallet={wallet} />
             </div>
             <button type="button" className="button app-secondary" onClick={load}>Refresh</button>
           </div>
@@ -211,10 +218,10 @@ export function VaultApp() {
           {state && state.host === host && (
             <>
               <div className="app-stats">
-                <Stat label="Status" value={STATUS_TEXT[state.status]} tone={state.status === "changePending" ? "warn" : undefined} />
-                <Stat label="Balance" value={`${eth(state.eth)} ETH${state.usdc !== null ? ` · ${fmtUsdc(state.usdc)} USDC` : ""}`} />
-                <Stat label="Owner" value={state.owner === zeroAddress ? "none" : short(state.owner)} />
-                <Stat label="Contract" value={state.deployed ? "DEPLOYED" : "NOT YET (FUNDS SAFE)"} />
+                <Stat label="Status" value={STATUS_TEXT[state.status]} tone={state.status === "changePending" ? "warn" : undefined} glyph={{ kind: "status", status: state.status }} />
+                <Stat label="Balance" value={`${eth(state.eth)} ETH${state.usdc !== null ? ` · ${fmtUsdc(state.usdc)} USDC` : ""}`} glyph={{ kind: "coins", empty: state.eth === 0n && !state.usdc }} />
+                <Stat label="Owner" value={state.owner === zeroAddress ? "none" : short(state.owner)} glyph={{ kind: "owner", owner: state.owner === zeroAddress ? undefined : state.owner }} />
+                <Stat label="Contract" value={state.deployed ? "DEPLOYED" : "NOT YET (FUNDS SAFE)"} glyph={{ kind: "contract", deployed: state.deployed }} />
               </div>
 
               <div className="app-grid app-grid-2">
@@ -226,7 +233,7 @@ export function VaultApp() {
                     <div><dt>Withdraw delay</dt><dd>{formatWait(Number(state.withdrawDelay))}</dd></div>
                   </dl>
                 </Panel>
-                <LinksPanel state={state} />
+                <LinksPanel state={state} wallet={wallet} onDone={load} />
                 <ChallengePanel state={state} now={now} wallet={wallet} onDone={load} />
                 <ClaimPanel state={state} wallet={wallet} onDone={load} hidden={isOwner} />
                 {(isOwner || isGuardian || state.withdrawals.length > 0) && (
@@ -244,14 +251,14 @@ export function VaultApp() {
   );
 }
 
-type Wallet = ReturnType<typeof useInjectedWallet>;
+type Wallet = VaultSigner;
 type Props = { state: HostState; wallet: Wallet; onDone: () => void };
 
 function useTx(onDone: () => void) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const run = async (label: string, fn: () => Promise<Hex>): Promise<boolean> => {
     try {
-      setStatus({ kind: "busy", text: `Confirm in your wallet: ${label}` });
+      setStatus({ kind: "busy", text: `Confirm: ${label}` });
       const hash = await fn();
       setStatus({ kind: "busy", text: "Waiting for confirmation…" });
       const r = await publicClient.waitForTransactionReceipt({ hash });
@@ -268,11 +275,34 @@ function useTx(onDone: () => void) {
 }
 
 /** Simulates first so a revert shows the contract's reason before the wallet opens. */
-async function write(wallet: Wallet, args: { address: Address; abi: typeof payeeFactoryAbi | typeof payeeVaultAbi | typeof identityRegistryAbi; functionName: string; args: readonly unknown[] }) {
-  const { wallet: w, account } = await wallet.connect();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- one helper for both ABIs
+async function write(wallet: Wallet, args: { address: Address; abi: typeof payeeFactoryAbi | typeof payeeVaultAbi | typeof identityRegistryAbi | typeof payeeNamesAbi; functionName: string; args: readonly unknown[] }) {
+  const account = await wallet.connect();
+  // Simulated as the signer itself (the passkey wallet's own address, too), so a revert shows the contract's reason first.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- one helper for every ABI
   const { request } = await publicClient.simulateContract({ ...(args as any), account });
-  return w.writeContract({ ...request, account, chain });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const data = encodeFunctionData(args as any);
+  return wallet.send(args.address, data, request as Record<string, unknown>);
+}
+
+/** Choose who signs: the Payee passkey wallet signed in here, or the browser wallet. */
+function SignerSwitch({ wallet }: { wallet: Wallet }) {
+  const s = wallet.session;
+  return (
+    <div className="app-signer" role="group" aria-label="Sign as">
+      <span>Sign as</span>
+      {s ? (
+        <button type="button" aria-pressed={wallet.kind === "passkey"} onClick={() => wallet.setKind("passkey")}>
+          <b>{s.label}</b>.wallet.payee.eth <small>PASSKEY</small>
+        </button>
+      ) : (
+        <Link href="/dashboard" className="app-signer-link">Payee wallet: sign in →</Link>
+      )}
+      <button type="button" aria-pressed={wallet.kind === "injected"} onClick={() => wallet.setKind("injected")}>
+        {wallet.injectedAccount ? short(wallet.injectedAccount) : "Browser wallet"} <small>{wallet.injectedAvailable ? "EXTERNAL" : "NOT FOUND"}</small>
+      </button>
+    </div>
+  );
 }
 
 function ClaimPanel({ state, wallet, onDone, hidden }: Props & { hidden: boolean }) {
@@ -284,6 +314,7 @@ function ClaimPanel({ state, wallet, onDone, hidden }: Props & { hidden: boolean
   const open = state.status === "claimPending" || state.status === "changePending";
   const fresh = proof ? dsFreshness(proof.steps) : null;
   const named = proof?.payee ? proof.payee.toLowerCase() : null;
+  const current = !me ? 0 : !proof || !named || named !== me.toLowerCase() ? 1 : 2;
 
   const check = async () => {
     try {
@@ -305,21 +336,28 @@ function ClaimPanel({ state, wallet, onDone, hidden }: Props & { hidden: boolean
 
   return (
     <Panel title={state.status === "unclaimed" ? "Claim this vault" : "Claim a change of owner"} tag="DNSSEC" className="app-wide">
-      <ol className="app-steps">
-        <li>
-          <b>Publish a TXT record</b> on a DNSSEC-signed domain:
+      <div className="app-claim">
+      <ol className="app-steps app-stepper">
+        <li className={stepClass(0, current)}>
+          <p className="app-step-head"><b>Publish a TXT record</b> <span>on a DNSSEC-signed domain</span></p>
           <div className="app-link">
             <code>_payee.{state.host}  TXT  &quot;payee={me ?? "0xYourAddress"}&quot;</code>
             <Copy value={`payee=${me ?? ""}`} label="Copy TXT value" />
           </div>
           {!me && (
-            <button type="button" className="app-textbtn" onClick={() => wallet.connect().catch((e) => tx.setStatus({ kind: "error", text: errText(e) }))}>
-              Connect the wallet that will own the vault
-            </button>
+            <p className="app-fine">
+              <button type="button" className="app-textbtn" onClick={() => wallet.connect().catch((e) => tx.setStatus({ kind: "error", text: errText(e) }))}>
+                Connect a browser wallet
+              </button>{" "}
+              or <Link href="/dashboard">sign in with a Payee wallet</Link> to own the vault.
+            </p>
+          )}
+          {me && wallet.kind === "passkey" && (
+            <p className="app-fine">Your Payee wallet will own the vault. It signs with your passkey; Payee&rsquo;s relayer pays the gas.</p>
           )}
         </li>
-        <li>
-          <b>Build the proof</b> in this browser.{" "}
+        <li className={stepClass(1, current)}>
+          <p className="app-step-head"><b>Build the proof</b> <span>in this browser, over DNS-over-HTTPS</span></p>
           <button type="button" className="button app-secondary" onClick={check} disabled={tx.busy}>Check DNS</button>
           {proof && (
             <div className="app-proof">
@@ -336,8 +374,8 @@ function ClaimPanel({ state, wallet, onDone, hidden }: Props & { hidden: boolean
             </div>
           )}
         </li>
-        <li>
-          <b>Open the claim.</b> It can be defended for {formatWait(Number(state.window))}, then anyone finalises it with a fresh proof.
+        <li className={stepClass(2, current)}>
+          <p className="app-step-head"><b>Open the claim</b> <span>defendable for {formatWait(Number(state.window))}, then anyone finalises it with a fresh proof</span></p>
           <label className="app-form">
             <span>Guardian <span className="app-optional">optional · can cancel withdrawals</span></span>
             <input className="app-input" placeholder="0x…" value={guardian} onChange={(e) => setGuardian(e.target.value)} />
@@ -347,6 +385,8 @@ function ClaimPanel({ state, wallet, onDone, hidden }: Props & { hidden: boolean
           </button>
         </li>
       </ol>
+      <ProofChain host={state.host} stage={open ? 3 : proof ? (named && me && named === me.toLowerCase() ? 2 : 1) : 0} />
+      </div>
       <StatusLine status={tx.status} />
     </Panel>
   );
@@ -409,56 +449,112 @@ function Withdrawals({ state, now, isOwner, isGuardian, wallet, onDone }: Props 
       return write(wallet, { ...vault, functionName: "requestWithdraw", args: [token === "ETH" ? zeroAddress : usdcAddress!, dest, value] });
     });
 
+  const delay = formatWait(Number(state.withdrawDelay));
+  const balance = token === "ETH" ? state.eth : (state.usdc ?? 0n);
+  const max = token === "ETH" ? formatUnits(state.eth, 18) : formatUnits(state.usdc ?? 0n, 6);
+
   return (
-    <Panel title="Withdrawals" tag={`DELAY ${formatWait(Number(state.withdrawDelay))}`} className="app-wide">
+    <Panel title="Withdrawals" tag={`DELAY ${delay}`} className="app-wide">
+      <ol className="app-flow" aria-label="How a withdrawal works">
+        <li><b>Request</b><span>the owner</span></li>
+        <li><b>Wait {delay}</b><span>owner or guardian can cancel</span></li>
+        <li><b>Execute</b><span>anyone</span></li>
+      </ol>
       {isOwner && state.deployed && (
-        <div className="app-amount-row">
-          <select className="app-input" value={token} onChange={(e) => setToken(e.target.value as "ETH" | "USDC")} aria-label="Token">
-            <option>ETH</option>
-            {usdcAddress && <option>USDC</option>}
-          </select>
-          <input className="app-input" placeholder="Amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          <input className="app-input" placeholder={`To (default: ${wallet.account ? short(wallet.account) : "you"})`} value={to} onChange={(e) => setTo(e.target.value)} />
-          <button type="button" className="button" onClick={request} disabled={tx.busy}>Request</button>
-        </div>
+        <form className="app-wform" onSubmit={(e) => { e.preventDefault(); request(); }} noValidate>
+          <div className="app-wfield">
+            <span className="app-wlabel">Asset</span>
+            <div className="app-seg" role="radiogroup" aria-label="Asset">
+              {(["ETH", ...(usdcAddress ? ["USDC"] : [])] as ("ETH" | "USDC")[]).map((t) => (
+                <button key={t} type="button" role="radio" aria-checked={token === t} onClick={() => setToken(t)}>
+                  {t}<small>{t === "ETH" ? eth(state.eth) : fmtUsdc(state.usdc ?? 0n)}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="app-wfield">
+            <label className="app-wlabel" htmlFor="w-amount">Amount</label>
+            <div className="app-input-group">
+              <input id="w-amount" className="app-input" placeholder="0.0" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <button type="button" className="app-textbtn" onClick={() => setAmount(max)} disabled={balance === 0n}>Max</button>
+            </div>
+          </div>
+          <div className="app-wfield app-wfield-wide">
+            <label className="app-wlabel" htmlFor="w-to">To</label>
+            <input id="w-to" className="app-input" placeholder={wallet.account ? `${short(wallet.account)} (you)` : "0x…"} value={to} onChange={(e) => setTo(e.target.value)} />
+          </div>
+          <button className="button button-primary app-wsubmit" disabled={tx.busy || !amount}>Request withdrawal</button>
+        </form>
       )}
       {isOwner && !state.deployed && <p className="app-fine">Deploy the vault first (below); the funds already in it stay where they are.</p>}
       {state.withdrawals.length === 0 ? (
-        <p className="app-fine">No withdrawals yet.</p>
+        <Empty glyph={{ kind: "clock", active: false }}>No withdrawals yet. Each one waits {delay} before it can be executed, so a stolen key can&rsquo;t drain the vault at once.</Empty>
       ) : (
-        <div className="app-table-wrap">
-          <table className="app-table">
-            <thead><tr><th>#</th><th>Amount</th><th>To</th><th>Status</th><th /></tr></thead>
-            <tbody>
-              {state.withdrawals.map((w) => {
-                const stale = w.epoch !== state.epoch;
-                const ready = !w.done && !stale && now >= Number(w.executeAt);
-                return (
-                  <tr key={w.id}>
-                    <td>{w.id}</td>
-                    <td>{w.token === zeroAddress ? `${eth(w.amount)} ETH` : `${fmtUsdc(w.amount)} USDC`}</td>
-                    <td><AddressLink address={w.to} /></td>
-                    <td>
-                      {w.done ? <span className="app-pill">DONE</span> : stale ? <span className="app-pill is-warn">VOID · OWNER CHANGED</span> : ready ? <span className="app-pill is-ok">READY</span> : <span className="app-pill is-warn">IN {formatWait(Number(w.executeAt) - now)}</span>}
-                    </td>
-                    <td className="app-row">
-                      {!w.done && !stale && (isOwner || isGuardian) && (
-                        <button type="button" className="button app-secondary" disabled={tx.busy} onClick={() => tx.run(`cancel withdrawal ${w.id}`, () => write(wallet, { ...vault, functionName: "cancelWithdraw", args: [BigInt(w.id)] }))}>Cancel</button>
-                      )}
-                      {ready && (
-                        <button type="button" className="button" disabled={tx.busy} onClick={() => tx.run(`execute withdrawal ${w.id}`, () => write(wallet, { ...vault, functionName: "executeWithdraw", args: [BigInt(w.id)] }))}>Execute</button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <WithdrawalTable withdrawals={state.withdrawals} epoch={state.epoch} now={now}>
+          {(visible) => (
+            <div className="app-table-wrap">
+              <table className="app-table">
+                <thead><tr><th>#</th><th>Amount</th><th>To</th><th>Status</th><th /></tr></thead>
+                <tbody>
+                  {visible.map((w) => {
+                    const stale = w.epoch !== state.epoch;
+                    const ready = !w.done && !stale && now >= Number(w.executeAt);
+                    return (
+                      <tr key={w.id}>
+                        <td>{w.id}</td>
+                        <td>{w.token === zeroAddress ? `${eth(w.amount)} ETH` : `${fmtUsdc(w.amount)} USDC`}</td>
+                        <td><AddressLink address={w.to} /></td>
+                        <td>
+                          {w.done ? <span className="app-pill">DONE</span> : stale ? <span className="app-pill is-warn">VOID · OWNER CHANGED</span> : ready ? <span className="app-pill is-ok">READY</span> : <span className="app-pill is-warn">IN {formatWait(Number(w.executeAt) - now)}</span>}
+                        </td>
+                        <td className="app-row">
+                          {!w.done && !stale && (isOwner || isGuardian) && (
+                            <button type="button" className="button app-secondary" disabled={tx.busy} onClick={() => tx.run(`cancel withdrawal ${w.id}`, () => write(wallet, { ...vault, functionName: "cancelWithdraw", args: [BigInt(w.id)] }))}>Cancel</button>
+                          )}
+                          {ready && (
+                            <button type="button" className="button" disabled={tx.busy} onClick={() => tx.run(`execute withdrawal ${w.id}`, () => write(wallet, { ...vault, functionName: "executeWithdraw", args: [BigInt(w.id)] }))}>Execute</button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </WithdrawalTable>
       )}
-      <p className="app-fine">The owner requests; the owner or guardian can cancel during the delay; anyone can execute after it. A change of owner voids pending requests.</p>
+      <p className="app-fine">A change of owner voids pending requests.</p>
       <StatusLine status={tx.status} />
     </Panel>
+  );
+}
+
+function WithdrawalTable({ withdrawals, epoch, now, children }: { withdrawals: Withdrawal[]; epoch: Props["state"]["epoch"]; now: number; children: (visible: Withdrawal[]) => ReactNode }) {
+  const live = (w: Withdrawal) => !w.done && w.epoch === epoch;
+  const { visible, controls, pager } = useListControls(withdrawals, {
+    text: (w) => `#${w.id} ${w.to} ${w.token === zeroAddress ? "eth" : "usdc"} ${w.done ? "done" : w.epoch !== epoch ? "void" : "pending"}`,
+    filters: [
+      { label: "Pending", test: (w) => live(w) && now < Number(w.executeAt) },
+      { label: "Ready", test: (w) => live(w) && now >= Number(w.executeAt) },
+      { label: "Done", test: (w) => w.done },
+      { label: "Void", test: (w) => !w.done && w.epoch !== epoch },
+      { label: "ETH", test: (w) => w.token === zeroAddress },
+      { label: "USDC", test: (w) => w.token !== zeroAddress },
+    ],
+    sorts: [
+      { label: "Newest", compare: (a, b) => Number(b.id) - Number(a.id) },
+      { label: "Oldest", compare: (a, b) => Number(a.id) - Number(b.id) },
+      { label: "Largest", compare: (a, b) => (a.amount === b.amount ? 0 : a.amount < b.amount ? 1 : -1) },
+      { label: "Ready soonest", compare: (a, b) => Number(a.executeAt) - Number(b.executeAt) },
+    ],
+  });
+  return (
+    <>
+      {controls}
+      {children(visible)}
+      {pager}
+    </>
   );
 }
 
@@ -467,35 +563,82 @@ const TEXT_KEYS = ["url", "avatar", "description", "com.twitter"];
 function TextRecords({ state, wallet, onDone }: Props) {
   const tx = useTx(onDone);
   const [values, setValues] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
   const [key, setKey] = useState("");
   const [value, setValue] = useState("");
 
   useEffect(() => {
     if (!state.deployed) return;
-    Promise.all(TEXT_KEYS.map(async (k) => [k, await publicClient.readContract({ address: state.vault, abi: payeeVaultAbi, functionName: "text", args: [k] })] as const))
+    const keys = Array.from(new Set([...TEXT_KEYS, ...Object.keys(values)]));
+    Promise.all(keys.map(async (k) => [k, await publicClient.readContract({ address: state.vault, abi: payeeVaultAbi, functionName: "text", args: [k] })] as const))
       .then((e) => setValues(Object.fromEntries(e)))
       .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-read after each write
   }, [state.vault, state.deployed, state.epoch, tx.status.kind]);
 
   if (!state.deployed) return null;
+  const save = async (k: string, v: string) => {
+    const ok = await tx.run(v ? `set ${k}` : `clear ${k}`, () => write(wallet, { address: state.vault, abi: payeeVaultAbi, functionName: "setText", args: [k, v] }));
+    if (ok) {
+      setValues((x) => ({ ...x, [k]: v }));
+      setEditing(null);
+      setKey("");
+      setValue("");
+    }
+  };
+  const keys = Array.from(new Set([...TEXT_KEYS, ...Object.keys(values)]));
+
   return (
     <Panel title="Text records" tag="ENS" className="app-wide">
       <p className="app-fine">
         Served by <code>{state.host}.{vaultParent}</code> while you own the host (ENSIP-25 agent link, avatar, …). A new owner starts with none.
       </p>
-      <dl className="app-kv">
-        {TEXT_KEYS.map((k) => (
-          <div key={k}><dt>{k}</dt><dd>{values[k] ? <code>{values[k]}</code> : <span className="app-fine">—</span>}</dd></div>
+      <ul className="app-records">
+        {keys.map((k) => (
+          <li key={k} className={editing === k ? "is-editing" : ""}>
+            <span className="app-record-key">{k}</span>
+            {editing === k ? (
+              <form className="app-record-edit" onSubmit={(e) => { e.preventDefault(); save(k, draft); }}>
+                <input className="app-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={TEXT_HINT[k] ?? "value"} autoFocus aria-label={k} />
+                <button className="button button-primary" disabled={tx.busy}>Save</button>
+                <button type="button" className="button app-secondary" onClick={() => setEditing(null)} disabled={tx.busy}>Cancel</button>
+              </form>
+            ) : (
+              <>
+                <span className="app-record-value">{values[k] ? <RecordValue k={k} v={values[k]} /> : <span className="app-fine">not set</span>}</span>
+                <button type="button" className="app-textbtn" onClick={() => { setEditing(k); setDraft(values[k] ?? ""); }} disabled={tx.busy}>
+                  {values[k] ? "Edit" : "Add"}
+                </button>
+              </>
+            )}
+          </li>
         ))}
-      </dl>
-      <div className="app-amount-row">
-        <input className="app-input" placeholder="key" value={key} onChange={(e) => setKey(e.target.value)} />
-        <input className="app-input" placeholder="value" value={value} onChange={(e) => setValue(e.target.value)} />
-        <button type="button" className="button" disabled={tx.busy || !key} onClick={() => tx.run(`set ${key}`, () => write(wallet, { address: state.vault, abi: payeeVaultAbi, functionName: "setText", args: [key, value] }))}>Set</button>
-      </div>
+      </ul>
+      <form className="app-record-new" onSubmit={(e) => { e.preventDefault(); if (key.trim()) save(key.trim(), value); }}>
+        <input className="app-input" placeholder="other key, e.g. org.telegram" value={key} onChange={(e) => setKey(e.target.value)} aria-label="Record key" />
+        <input className="app-input" placeholder="value" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Record value" />
+        <button className="button app-secondary" disabled={tx.busy || !key.trim()}>Add record</button>
+      </form>
       <StatusLine status={tx.status} />
     </Panel>
   );
+}
+
+const TEXT_HINT: Record<string, string> = {
+  url: "https://…",
+  avatar: "https://… or eip155:1/erc721:…",
+  description: "One line about this service",
+  "com.twitter": "handle, without @",
+};
+
+function RecordValue({ k, v }: { k: string; v: string }) {
+  if (k === "url" && /^https?:\/\//.test(v)) return <a href={v} target="_blank" rel="noreferrer">{v} ↗</a>;
+  if (k === "com.twitter") return <a href={`https://x.com/${v.replace(/^@/, "")}`} target="_blank" rel="noreferrer">@{v.replace(/^@/, "")} ↗</a>;
+  if (k === "avatar" && /^https:\/\//.test(v))
+    // eslint-disable-next-line @next/next/no-img-element -- arbitrary remote avatar
+    return <span className="app-record-avatar"><img src={v} alt="" /><code>{v}</code></span>;
+  return <code>{v}</code>;
 }
 
 /**
@@ -547,27 +690,44 @@ function AgentLink({ state, wallet, onDone, now }: Props & { now: number }) {
   };
 
   const left = pending ? pending.deadline - now : 0;
+  const ownsAgent = !!agent && me === agent.owner.toLowerCase();
+  const step = linked ? 2 : pending && left > 0 ? 1 : 0;
   return (
-    <Panel title="ERC-8004 agent" tag="AGENT WALLET" className="app-wide">
+    <Panel title="ERC-8004 agent" tag={linked ? "LINKED" : "AGENT WALLET"} className="app-wide">
       <p className="app-fine">
         Make this vault your agent&rsquo;s registered wallet, so buyers checking the agent see the same address as the host. The vault
         signs only this one link, for at most 5 minutes; it never signs anything else.
       </p>
-      <div className="app-amount-row">
-        <input className="app-input" placeholder="Agent ID" inputMode="numeric" value={agentId} onChange={(e) => setAgentId(e.target.value.trim())} aria-label="Agent ID" />
-        <input className="app-input" placeholder="Identity registry 0x…" value={registry} onChange={(e) => setRegistry(e.target.value.trim())} aria-label="Identity registry" />
-        <span />
-        <button type="button" className="button" disabled={tx.busy || !agent || linked} onClick={link}>
-          {linked ? "Linked" : "Link agent"}
-        </button>
+      <div className="app-agent">
+        <div className="app-agent-form">
+          <div className="app-wfield">
+            <label className="app-wlabel" htmlFor="a-id">Agent ID</label>
+            <input id="a-id" className="app-input" placeholder="e.g. 42" inputMode="numeric" value={agentId} onChange={(e) => setAgentId(e.target.value.trim())} />
+          </div>
+          <div className="app-wfield">
+            <label className="app-wlabel" htmlFor="a-reg">Identity registry {registry === agentRegistry && <span className="app-optional">ERC-8004 default</span>}</label>
+            <input id="a-reg" className="app-input" placeholder="0x…" value={registry} onChange={(e) => setRegistry(e.target.value.trim())} />
+          </div>
+          {agent ? (
+            <dl className="app-kv app-agent-card">
+              <div><dt>Agent owner</dt><dd><AddressLink address={agent.owner} />{ownsAgent && <span className="app-fine"> · you</span>}</dd></div>
+              <div><dt>Agent wallet</dt><dd>{agent.wallet === zeroAddress ? "not set" : <AddressLink address={agent.wallet} />}{linked && <span className="app-pill is-ok app-inline-pill">THIS VAULT</span>}</dd></div>
+            </dl>
+          ) : reg && id !== null ? (
+            <p className="app-fine app-warn-text">No such agent in that registry.</p>
+          ) : (
+            <p className="app-fine">Enter the agent&rsquo;s ID to look it up.</p>
+          )}
+          <button type="button" className="button button-primary" disabled={tx.busy || !agent || linked} onClick={link}>
+            {linked ? "Linked ✓" : ownsAgent ? "Link agent (2 transactions)" : "Approve link"}
+          </button>
+        </div>
+        <ol className="app-how app-agent-steps">
+          <li className={step > 0 ? "is-done" : ""}><b>01</b><span>The vault approves this one link <small>you, as vault owner</small></span></li>
+          <li className={step > 1 ? "is-done" : ""}><b>02</b><span>The agent sets the vault as its wallet <small>the agent&rsquo;s owner, within 5 minutes</small></span></li>
+          <li className={linked ? "is-done" : ""}><b>03</b><span>Buyers see one address for host and agent</span></li>
+        </ol>
       </div>
-      {agent && (
-        <dl className="app-kv">
-          <div><dt>Agent owner</dt><dd><AddressLink address={agent.owner} /></dd></div>
-          <div><dt>Agent wallet</dt><dd>{agent.wallet === zeroAddress ? "—" : <AddressLink address={agent.wallet} />}{linked && <span className="app-pill is-ok" style={{ marginLeft: 8 }}>THIS VAULT</span>}</dd></div>
-        </dl>
-      )}
-      {reg && id !== null && !agent && <p className="app-fine">No such agent in that registry.</p>}
       {pending && !linked && me !== pending.agentOwner.toLowerCase() && left > 0 && (
         <div className="app-proof">
           <p className="app-fine">
@@ -582,10 +742,12 @@ function AgentLink({ state, wallet, onDone, now }: Props & { now: number }) {
   );
 }
 
+const stepClass = (i: number, current: number) => (i < current ? "is-done" : i === current ? "is-active" : "");
+
 function DeployPanel({ state, wallet, onDone }: Props) {
   const tx = useTx(onDone);
   return (
-    <Panel title="Deploy" tag="OPTIONAL">
+    <Panel title="Deploy" tag="OPTIONAL" glyph={{ kind: "contract", deployed: state.deployed }}>
       <p className="app-fine">The address already receives funds. Deploying only matters to withdraw or publish records; claiming deploys it too. Anyone can do it.</p>
       <button type="button" className="button app-secondary" disabled={tx.busy} onClick={() => tx.run("deploy the vault", () => write(wallet, { address: vaultFactory!, abi: payeeFactoryAbi, functionName: "deploy", args: [state.hash] }))}>
         Deploy vault
@@ -595,9 +757,48 @@ function DeployPanel({ state, wallet, onDone }: Props) {
   );
 }
 
+const ensRegistryAbi = parseAbi(["function getSubregistry(string label) view returns (address)"]);
+const payeeNamesRegistryAbi = parseAbi(["function vaultRegistry() view returns (address)"]);
+
+/** True once `vault.payee.eth`'s subregistry is PayeeNames' vault registry, i.e. published hosts show in the ENS app. */
+async function vaultBranchLinked(): Promise<boolean> {
+  if (!payeeNames) return false;
+  const [branch, parent] = vaultParent.split("."); // "vault", "payee" (under .eth)
+  const ethRegistry = (process.env.NEXT_PUBLIC_ENS_ETH_REGISTRY || "0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4") as Address;
+  const parentRegistry = await publicClient.readContract({ address: ethRegistry, abi: ensRegistryAbi, functionName: "getSubregistry", args: [parent] });
+  if (parentRegistry === zeroAddress) return false;
+  const [current, want] = await Promise.all([
+    publicClient.readContract({ address: parentRegistry, abi: ensRegistryAbi, functionName: "getSubregistry", args: [branch] }),
+    publicClient.readContract({ address: payeeNames, abi: payeeNamesRegistryAbi, functionName: "vaultRegistry" }),
+  ]);
+  return current.toLowerCase() === want.toLowerCase();
+}
+
 /** APP-1: where to see this vault outside Payee. Every link is derived from public data. */
-function LinksPanel({ state }: { state: HostState }) {
+function LinksPanel({ state, wallet, onDone }: Props) {
   const name = `${state.host}.${vaultParent}`;
+  const tx = useTx(() => {
+    setPublished(true);
+    onDone();
+  });
+  const [published, setPublished] = useState<boolean | null>(null);
+  const [linked, setLinked] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!payeeNames) return;
+    let live = true;
+    publicClient
+      .readContract({ address: payeeNames, abi: payeeNamesAbi, functionName: "isHostPublished", args: [state.host] })
+      .then((v) => live && setPublished(v))
+      .catch(() => live && setPublished(null));
+    vaultBranchLinked()
+      .then((v) => live && setLinked(v))
+      .catch(() => live && setLinked(null));
+    return () => {
+      live = false;
+    };
+  }, [state.host]);
+  const publish = () =>
+    tx.run(`publish ${name} to ENS`, () => write(wallet, { address: payeeNames!, abi: payeeNamesAbi, functionName: "publishHost", args: [state.host] }));
   const ensApp = `https://${chain.testnet ? `${chain.name.toLowerCase()}.` : ""}app.ens.domains/${name}`;
   const links: [string, string | undefined, string][] = [
     ["Vault", addressUrl(state.vault), short(state.vault)],
@@ -615,18 +816,24 @@ function LinksPanel({ state }: { state: HostState }) {
         ))}
       </dl>
       <p className="app-fine">Any ENS-aware wallet can pay <b>{name}</b> directly; it resolves to the vault above.</p>
+      {payeeNames && published === false && (
+        <div className="app-row">
+          <button type="button" className="button app-secondary" onClick={publish} disabled={tx.busy}>Show in the ENS app</button>
+          <span className="app-fine">Writes the name into ENS as a real subname. Anyone can do it; it never changes where the name points.</span>
+        </div>
+      )}
+      {published && linked && <p className="app-fine"><span className="app-pill is-ok">IN ENS</span> Listed under {vaultParent} in the ENS app.</p>}
+      {published && linked === false && (
+        <p className="app-fine">
+          <span className="app-pill is-warn">REGISTERED · NOT LINKED</span> The name is written to Payee&rsquo;s registry, but {vaultParent} doesn&rsquo;t
+          point to that registry yet, so the ENS app can&rsquo;t show it. The owner of {vaultParent.split(".").slice(1).join(".")} links it once, from the admin page.
+        </p>
+      )}
+      <StatusLine status={tx.status} />
     </Panel>
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: "warn" | "bad" }) {
-  return (
-    <div className={`app-stat${tone ? ` is-${tone}` : ""}`}>
-      <span>{label}</span>
-      <b>{value}</b>
-    </div>
-  );
-}
 
 const fmtUsdc = (v: bigint) => Number(formatUnits(v, 6)).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
