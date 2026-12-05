@@ -1,8 +1,8 @@
-# Payee: Product Requirements Document
+# Payee + Bloxchain: Product Requirements Document
 
 |                                |                                                                                                                    |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| Status                         | v1.1, Dec 5, 2026                                                                                                  |
+| Status                         | v1.2-bloxchain, Dec 6, 2026. Extends v1.1 (Dec 5, in this file's git history) with governed payments on Bloxchain for the ParticleCS prize. Everything from v1.1 still holds; additions are marked **[Bloxchain]** |
 | Event                          | ETHGlobal Agentic Markets, Dec 3–10, 2026, From Scratch track (hacking Dec 4, 01:00 to Dec 7, 01:00 KL time)       |
 | Source of truth for background | [IDEA.md](IDEA.md): prize details, prior art, research, references. This PRD says what to build; IDEA.md says why. |
 | Confidentiality                | Internal to the team until submission                                                                              |
@@ -21,6 +21,13 @@ The parts (CREATE2, counterfactual addresses, wildcard resolvers, DNSSEC proofs,
 
 **Why not a DNS payout record (`x402payto1`):** with a DNS record, a hijack pays out instantly. With a claimed Payee vault, a hijack has to last weeks, in public, and the owner can contest it. (First claims have no defender, and a long enough hijack still wins.)
 
+**[Bloxchain] Governed payments.** The core check runs in the buyer's own code (`payeeFetch()`), so a fooled or compromised agent can skip it. With Bloxchain, the rule is also enforced **on-chain**, and authority is split across several actors and two governed Accounts:
+
+- **The buyer's Bloxchain Account** holds the agent's spending money. The agent's narrow role may only call `PayeeRouter.payHost`, which pays `payeeAddress(host)` and nothing else, within a per-payment limit. Larger payments, budget raises and limit changes wait behind the Account's time-lock for a human to approve or cancel. The agent never holds the Owner or Broadcaster key.
+- **The seller's treasury Account** claims and owns the seller's Payee vault; payouts wait for review.
+
+Bloxchain's guard checks which contract and function are called, but not the recipient: its docs say whitelisting a token's `transfer` "permits any amount to any recipient the call names". Payee supplies the recipient rule. **Bloxchain decides who may do what; Payee decides where the money may go.** Details: sections 7.6, 7.7, 8.8.
+
 **Opening line:** "Your domain already has an address." **Closing line:** others check whether `payTo` was swapped; with Payee, there's no published address for an attacker to replace.
 
 ---
@@ -35,8 +42,9 @@ The parts (CREATE2, counterfactual addresses, wildcard resolvers, DNSSEC proofs,
 4. The rule is one sentence that anyone can implement without Payee code.
 5. Every refusal is data with evidence that anyone can re-check.
 6. The demo buyer is visibly an agent: a budget, a choice among sellers, refusals in its own trace. The deterministic check decides pass or fail, never an LLM.
-7. Win: ENS ($5k) and ETHGlobal Finalist.
+7. Win: ENS ($5k) and ETHGlobal Finalist. **[Bloxchain]** Also ParticleCS Best Governed Agentic App ($1,750).
 8. Align with the Ethereum Foundation's CROPS properties and pass the walkaway test (section 11a).
+9. **[Bloxchain]** Agent payments governed on-chain: the agent can pay only the host's derived address, within limits it cannot change; sensitive actions wait for human review. At least one allowed and one rejected action are enforced on-chain and shown with Etherscan links.
 
 ### Non-goals (for the hackathon)
 
@@ -44,7 +52,8 @@ The parts (CREATE2, counterfactual addresses, wildcard resolvers, DNSSEC proofs,
 - Claims for domains without DNSSEC (next step).
 - Custody, fiat, refunds or disputes.
 - The validation marketplace, integrity scanner, Tachi, agent-wallet plug-in (section 17, next steps).
-- Hedera (all prizes), ParticleCS, Uniswap.
+- Hedera (all prizes), Uniswap. (ParticleCS is now in scope through Bloxchain: sections 7.6, 7.7, 8.8.)
+- **[Bloxchain]** Forking, patching or extending Bloxchain contracts (optional for the prize, not needed); giving the agent the Owner, Broadcaster or Recovery role; Bloxchain on networks other than Sepolia.
 - Hosts on shared platforms (private Public Suffix List entries).
 - Handover, guardian extension, challenge replacement and validity-scaled windows (specified in 7.1, not built).
 - Making x402 payments private (they stay public transfers; Payee adds no new exposure).
@@ -64,6 +73,8 @@ The parts (CREATE2, counterfactual addresses, wildcard resolvers, DNSSEC proofs,
 | **People, and agents without a domain**                | A unique, readable wallet name that refuses hijacked payments                                                                         | `<name>.wallet.payee.eth` (section 7.3a)                      |
 | **Wallets and ENS apps**                               | Show where a domain is paid                                                                                                           | `<host>.vault.payee.eth`                                      |
 | **Contracts (escrow, marketplaces)**                   | Check a payee on-chain                                                                                                                | `PayeeVerifier`                                               |
+| **[Bloxchain] Agent owner (human reviewer)**           | Let an agent pay on its own within limits; review and approve or cancel anything larger                                               | Buyer Bloxchain Account, `/governance`                        |
+| **[Bloxchain] Seller treasury**                        | Vault payouts reviewed before they settle                                                                                             | Seller Bloxchain Account, `/governance`                       |
 | **Hackathon judges**                                   | Verify every claim quickly                                                                                                            | Live demo URL, README claims table with explorer links, video |
 
 ---
@@ -110,6 +121,18 @@ J5 is the pitch's second moment, not its spine. Unrequested payments to domains 
 3. Their wallet checks every `payTo` against the derived vault of the host it pays (WAL-6).
 4. A domainless agent that earns money sends it to its owner directly. An owner who wants to withdraw from a vault needs a domain (section 7.3a).
 
+### J7. [Bloxchain] Governed agent pays
+
+1. The owner mints a Bloxchain Account through the official factory, gives the agent's key the `PAYEE_AGENT` role (may call `PayeeRouter.payHost` only), funds it with USDC and sets the budget (USDC allowance to the router) and routine limit on the time-locked path.
+2. The agent gets a 402, runs `payeeFetch()`'s check, signs a meta-transaction for `payHost(host, payTo, USDC, amount, requestId)`; the broadcaster submits it. The router pays `payeeAddress(host)`; the seller verifies the `Paid` event and serves.
+3. A direct `USDC.transfer` by the agent is rejected by Bloxchain; a `payTo` that isn't the host's vault is rejected by the router; a payment above the routine limit is rejected, and the agent can request it through `payHostHeld`, which waits for the owner to approve or cancel.
+
+### J8. [Bloxchain] Seller treasury owns the vault
+
+1. The seller mints a treasury Account and publishes TXT `_payee.<host>` = `payee=<treasury Account>`.
+2. The treasury claims the vault with a governed call to `PayeeFactory.claim`; after finalising, `ownerOf(host)` is the treasury.
+3. Payouts from the vault are requested through the Account and wait for review (the Account's time-lock) on top of the vault's own delay and guardian.
+
 ---
 
 ## 5. Scope and phases
@@ -117,6 +140,7 @@ J5 is the pitch's second moment, not its spine. Unrequested payments to domains 
 | Phase  | Chain                                         | Purpose           | Gate                                                    |
 | ------ | --------------------------------------------- | ----------------- | ------------------------------------------------------- |
 | **P1** | Ethereum Sepolia (optional repeat on Mainnet) | The whole product | Acceptance 1–12 (section 13) by **Sat Dec 5, 12:00 KL** |
+| **P1b** [Bloxchain] | Ethereum Sepolia | Governed payments (ParticleCS) | Acceptance B1–B9 (section 13) before submission; core P1 items keep priority |
 
 Hedera is out of scope: the check is free and offline, so a profitable-agent story would be bolted on. The time goes to the core demo.
 
@@ -148,8 +172,15 @@ Hedera is out of scope: the check is free and offline, so a profitable-agent sto
 | Should                 | Spec of the rule in the repo; comments on x402 #4320 and wg-domain-discovery #17                                                                   | P1    |
 | Could                  | Ethereum Mainnet repeat (ENS bonus)                                                                                                                | P1    |
 | Could                  | ENSIP-26 / ENSIP-31 records set by the owner via the vault                                                                                         | P1    |
+| Must [Bloxchain]       | `PayeeRouter` (`payHost`, `payHostHeld`, `setRoutineLimit`), deployed and verified                                                                 | P1b   |
+| Must [Bloxchain]       | Buyer Bloxchain Account minted through the official factory; `PAYEE_AGENT` role; guards allow only the router; budget and limit on the time-locked path | P1b   |
+| Must [Bloxchain]       | Agent Bloxchain mode, broadcaster, `payee-onchain` scheme in seller and facilitator                                                                | P1b   |
+| Must [Bloxchain]       | Flows A1, R1, R2, R3, H1 on Sepolia (section 14.1); root `FEEDBACK.md`; feedback form; 2–4 minute video                                            | P1b   |
+| Should [Bloxchain]     | Seller treasury Account owning a claimed vault (J8); flows H2, H3, R4, S1; `/governance` review console                                            | P1b   |
+| Could [Bloxchain]      | Account address shown before mint (`predictClone`); a second buyer Account                                                                         | P1b   |
 | Won't (spec only)      | Handover, guardian extension, challenge replacement, validity-scaled windows (FAC-6, 9, 9a)                                                        | —     |
 | Won't (next steps)     | Hedera, validation marketplace, integrity scanner, Tachi, agent-wallet plug-in, non-DNSSEC claims, path-scoped salts                               | —     |
+| Won't [Bloxchain]      | Forking or extending Bloxchain; agent-held Owner/Broadcaster keys; Bloxchain on other networks                                                     | —     |
 
 ---
 
@@ -242,6 +273,15 @@ Lowercase; IDNA to punycode (`xn--`); strip scheme, port, path, query, userinfo 
 
 `OK`, `REDIRECT_HOST_CHANGED`, `NO_HOST`, `SHARED_HOST`, `AGENT_HOST_MISMATCH`, `AGENT_WALLET_MISMATCH`, `NETWORK_NOT_SUPPORTED`, `ASSET_NOT_ALLOWED`, `PAYTO_MISMATCH`, `PAYTO_MISMATCH_UNVERIFIED`, `NOT_ADOPTED`, `AMOUNT_OVER_LIMIT`, `CHAIN_UNREACHABLE`. Warning only: `OWNER_CHANGE_PENDING`.
 
+### 6.6 [Bloxchain] The `payee-onchain` scheme
+
+A Bloxchain Account can't produce an x402 `exact` (EIP-3009) signature itself: owner signatures are ECDSA only and the Account has no ERC-1271 signing. Governed payments therefore settle on-chain through `PayeeRouter`, under a scheme named for what it is.
+
+- Seller `accepts` entry: `scheme: "payee-onchain"`, `network: "eip155:11155111"`, `asset` = Sepolia USDC, `payTo = payeeAddress(host)`, `amount`, `extra.requestId` (fresh nonce), `extra.router` (`PayeeRouter` address). Sellers keep their `exact` entry for ordinary buyers.
+- The check (6.2) applies unchanged: `payTo` must equal `payeeAddress(host)`; the scheme name doesn't matter to it. Tests prove `payee-onchain` entries are matched and refused exactly like `exact`.
+- Buyer: after the governed `payHost` call completes, retry with the transaction hash in `PAYMENT-SIGNATURE`.
+- Seller (through the facilitator's `payee-onchain` scheme): verify a `Paid` event from the known router with its `requestId`, its vault as recipient and enough amount; accept each `requestId` once; settle is a no-op (the payment already happened).
+
 ---
 
 ## 7. Functional requirements: contracts
@@ -287,14 +327,14 @@ The claim app batches both within the 5-minute window.
 
 ### 7.3 `PayeeResolver` (ENS wildcard)
 
-| ID    | Requirement                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RES-1 | Implements ENSIP-10 `resolve(bytes name, bytes data)` and is set as the resolver of `vault.payee.eth`. For `<host>.vault.payee.eth` it strips the `vault.payee.eth` suffix from the DNS-encoded name and treats the remaining labels as the host.                                                                                                                                                                                                                                                                                                                                   |
-| RES-2 | `addr(node)` / `addr(node, 60)` and ENSIP-11 coin types of chains where the factory is deployed (including Sepolia's, `0x80000000                                                                                                                                                                                                                                                                                                                                                                                                                                                   | 11155111`, which wallets like Rainbow ask for) return `factory.addressOf(host)`. Computed on-chain; no storage, no off-chain lookup (no CCIP-Read). |
-| RES-3 | Text: `payee.status` (from `factory.status`), `url` = `https://<host>`; for claimed hosts, the ENSIP-25 agent-registry link and any records the owner set on the vault (VLT-5).                                                                                                                                                                                                                                                                                                                                                                                                     |
-| RES-4 | Accepts only ASCII labels (punycode for international names); others resolve to nothing.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ID    | Requirement                                                                                                                                                                                                                                                                                                                                                                             |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RES-1 | Implements ENSIP-10 `resolve(bytes name, bytes data)` and is set as the resolver of `vault.payee.eth`. For `<host>.vault.payee.eth` it strips the `vault.payee.eth` suffix from the DNS-encoded name and treats the remaining labels as the host.                                                                                                                                                         |
+| RES-2 | `addr(node)` / `addr(node, 60)` and ENSIP-11 coin types of chains where the factory is deployed (including Sepolia's, `0x80000000                                                                                                                                                                                                                                                       | 11155111`, which wallets like Rainbow ask for) return `factory.addressOf(host)`. Computed on-chain; no storage, no off-chain lookup (no CCIP-Read). |
+| RES-3 | Text: `payee.status` (from `factory.status`), `url` = `https://<host>`; for claimed hosts, the ENSIP-25 agent-registry link and any records the owner set on the vault (VLT-5).                                                                                                                                                                                                         |
+| RES-4 | Accepts only ASCII labels (punycode for international names); others resolve to nothing.                                                                                                                                                                                                                                                                                                |
 | RES-5 | **Roles given up after setup** (ENSv2, see section 11a): the team creates `vault.payee.eth` and `wallet.payee.eth`, sets the resolver on `vault.payee.eth` and the registrar (section 7.3a) as the subregistry of `wallet.payee.eth`, then revokes `ROLE_SET_RESOLVER`, `ROLE_SET_RESOLVER_ADMIN`, `ROLE_SET_SUBREGISTRY` and `ROLE_SET_SUBREGISTRY_ADMIN` on `payee.eth`, `vault.payee.eth` and `wallet.payee.eth`, so no one can repoint either branch or create explicit subnames that override the vault wildcard. `payee.eth` is registered for 10 years; anyone can renew it. |
-| RES-6 | The check (section 6) never reads ENS. ENS is for finding and paying the address, not for trusting it. To show ENS isn't cosmetic, the demo uses an **unmodified ENS-aware wallet** to pay `<judge's domain>.vault.payee.eth` with nothing registered. ENSIP-26/31 records are a stretch goal.                                                                                                                                                                                                                                                                                      |
+| RES-6 | The check (section 6) never reads ENS. ENS is for finding and paying the address, not for trusting it. To show ENS isn't cosmetic, the demo uses an **unmodified ENS-aware wallet** to pay `<judge's domain>.vault.payee.eth` with nothing registered. ENSIP-26/31 records are a stretch goal.                                                                                                |
 
 **Wildcard resolution is verified** on the current Sepolia ENSv2 deployment: see the verification log in section 11a. The log tested names directly under `payee.eth`; the move to `vault.payee.eth` adds one label, and multi-label names (`a.b.c.d.example.org.payee.eth`) already resolved, so the same mechanism applies. Re-run the fork test with the `vault.` branch before deploying.
 
@@ -307,16 +347,16 @@ Payee names live in two separate ENS branches, so a vault name and a wallet name
 | `<host>.vault.payee.eth`  | Sellers and agents with a domain    | Derived from the host; nothing is registered    | Hosts are already globally unique (DNS); one vault per host |
 | `<name>.wallet.payee.eth` | People, and agents without a domain | Chosen and registered, first come, first served | The registrar refuses a name that is already registered     |
 
-| ID    | Requirement                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ID    | Requirement                                                                                                                                                                                                                                                                                                                                                       |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | WAL-1 | `PayeeAccountFactory` is the source of truth for wallet names. `createAccount(label, x, y, credentialId, guardian)` deploys the wallet and records `<label>` → wallet; it reverts if the label is taken, reserved or malformed. Uniqueness is enforced here, on-chain; any availability check in an app is advisory, since two people can pass it at the same moment. ENS resolution of `<label>.wallet.payee.eth` is a wildcard resolver on `wallet.payee.eth` that reads `accountOf(label)` (same pattern as vaults). |
-| WAL-2 | Labels: lowercase `a–z`, `0–9` and `-`, 3 to 32 characters, no leading or trailing hyphen, no dots (so a wallet label can never look like a host).                                                                                                                                                                                                                                                                                                                                                                      |
-| WAL-3 | Reserved labels that can't be registered, so no one can pose as Payee: `admin`, `api`, `app`, `docs`, `help`, `payee`, `root`, `security`, `support`, `system`, `vault`, `wallet`, `www`. The list is fixed at deployment.                                                                                                                                                                                                                                                                                              |
-| WAL-4 | Only the owner can change the wallet a name points to. No admin can take, reassign or delete a name.                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| WAL-5 | A wallet name is not a payee. The check (section 6) derives the payee only from the host the buyer called; a `payTo` that equals someone's wallet is still `PAYTO_MISMATCH` unless it is the host's vault.                                                                                                                                                                                                                                                                                                              |
-| WAL-6 | The wallet is where the check runs for its holder: it signs only payments whose `payTo` matches the derived vault of the host being paid (section 11.2).                                                                                                                                                                                                                                                                                                                                                                |
-| WAL-7 | **Passkey wallets.** The wallet is a smart account owned by a passkey (WebAuthn, P-256, verified on-chain with Solady `WebAuthn` and the P256VERIFY precompile). Its address is `CREATE2(salt = keccak256(abi.encode(keccak256(label), x, y)))`: computed from the name and the passkey, known before deployment, and controlled only by that passkey. The passkey signs; anyone can submit, so a relayer pays gas and the user needs no ETH. No seed phrase.                                                           |
-| WAL-8 | **Guardian recovery.** The passkey sets a guardian (any address, including another Payee wallet). If access is lost, the guardian proposes a new passkey; it takes effect after `recoveryDelay` (production 2 days, demo short), and the current passkey or the guardian can cancel until then. A guardian can never spend. Like vault challenges, recovery only protects an owner who is watching; the app shows a banner as soon as one starts.                                                                       |
+| WAL-2 | Labels: lowercase `a–z`, `0–9` and `-`, 3 to 32 characters, no leading or trailing hyphen, no dots (so a wallet label can never look like a host).                                                                                                                                                                                                                |
+| WAL-3 | Reserved labels that can't be registered, so no one can pose as Payee: `admin`, `api`, `app`, `docs`, `help`, `payee`, `root`, `security`, `support`, `system`, `vault`, `wallet`, `www`. The list is fixed at deployment.                                                                                                                                        |
+| WAL-4 | Only the owner can change the wallet a name points to. No admin can take, reassign or delete a name.                                                                                                                                                                                                                                                              |
+| WAL-5 | A wallet name is not a payee. The check (section 6) derives the payee only from the host the buyer called; a `payTo` that equals someone's wallet is still `PAYTO_MISMATCH` unless it is the host's vault.                                                                                                                                                        |
+| WAL-6 | The wallet is where the check runs for its holder: it signs only payments whose `payTo` matches the derived vault of the host being paid (section 11.2).                                                                                                                                                                                                          |
+| WAL-7 | **Passkey wallets.** The wallet is a smart account owned by a passkey (WebAuthn, P-256, verified on-chain with Solady `WebAuthn` and the P256VERIFY precompile). Its address is `CREATE2(salt = keccak256(abi.encode(keccak256(label), x, y)))`: computed from the name and the passkey, known before deployment, and controlled only by that passkey. The passkey signs; anyone can submit, so a relayer pays gas and the user needs no ETH. No seed phrase. |
+| WAL-8 | **Guardian recovery.** The passkey sets a guardian (any address, including another Payee wallet). If access is lost, the guardian proposes a new passkey; it takes effect after `recoveryDelay` (production 2 days, demo short), and the current passkey or the guardian can cancel until then. A guardian can never spend. Like vault challenges, recovery only protects an owner who is watching; the app shows a banner as soon as one starts. |
 
 **Agents without a domain.** An agent with no domain gets a wallet name, not a vault.
 
@@ -337,6 +377,38 @@ Payee names live in two separate ENS branches, so a vault name and a wallet name
 | ID    | Requirement                                                                                                                                                                               |
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ERC-1 | Use the official Sepolia Identity (`0x8004A818…BD9e`) and Reputation (`0x8004B663…8713`) registries. Record the implementation address and version tested (they are upgradeable proxies). |
+
+### 7.6 [Bloxchain] `PayeeRouter` (ours, MIT; no owner, admin, proxy or pause)
+
+The allowlisted target that turns Payee's rule into part of an Account's governance. General: any account or EOA can use it.
+
+| ID    | Requirement |
+| ----- | ----------- |
+| RTR-1 | `payHost(string host, address payTo, address token, uint256 amount, bytes32 requestId)`: `expected = PayeeFactory.addressOf(host)`; revert `PayToMismatch(host, expected, payTo)` if `payTo != expected`; revert `OverRoutineLimit(amount, limit)` if `amount > routineLimit[msg.sender][token]`; else `token.transferFrom(msg.sender, expected, amount)` (result checked) and emit `Paid(payer, requestId, host, expected, token, amount, held=false)`. |
+| RTR-2 | `payHostHeld(...)`: same arguments and recipient rule, no routine limit; emits `Paid(..., held=true)`. Allowlisted on the Account only on the time-locked path: the agent may request; only the Owner approves after the delay, or cancels. |
+| RTR-3 | `setRoutineLimit(token, limit)`: keyed by `msg.sender`; allowlisted for the Account's Owner on the time-locked path only. |
+| RTR-4 | `requestId` usable once per payer (`RequestReplayed`). |
+| RTR-5 | Holds no funds; never pays anyone but `expected`; state is per-payer limits and used request IDs. |
+| RTR-6 | Total budget = the Account's USDC allowance to the router (Owner only, time-locked path). |
+| RTR-7 | Foundry tests: honest pay, mismatch, over limit, held pay, replay, insufficient allowance, token returning `false`; fork test driving a real `BasicAccount` clone from the official deployment. |
+| RTR-8 | If Bloxchain can't register a schema with a `string` argument (QB3), add `payHostHash(bytes32 hostHash, …)` variants using `addressOfHash`; `@payee/verify` normalises and hashes off-chain. |
+
+### 7.7 [Bloxchain] Governed Accounts (official contracts, unmodified)
+
+From Bloxchain's docs: the guard checks `(target, selector)` only and "does not decode calldata"; paths are delayed release (time-locked, 1–90 days) and meta-transaction approval (skips the time-lock); agents use a narrowly permitted custom role, never Owner or Broadcaster.
+
+| ID    | Requirement |
+| ----- | ----------- |
+| ACC-1 | Use the latest public `@bloxchain/contracts` and `@bloxchain/sdk` (pinned exactly) and read every Bloxchain address from `official-deployed-addresses.json`; never hard-code. A script checks code exists at each address on Sepolia. |
+| ACC-2 | Mint the **buyer Account** (`BasicAccount` clone) through the official `BasicFactory` from the owner's EOA (`cloneBloxDeterministic` + `predictClone`; SDK gas-limit helper; a mint is ~16.2M gas, near Sepolia's per-tx cap). Shortest allowed time-lock for the demo, stated as such. |
+| ACC-3 | Actors: Owner (human), Recovery (human), Broadcaster (relayer key on the droplet; no policy of its own), `PAYEE_AGENT` (agent key), and `PayeeRouter` as the automated on-chain check. |
+| ACC-4 | Guards (Owner, `guardConfigBatchRequestAndApprove`): register schemas for `payHost`, `payHostHeld`, `setRoutineLimit` and `USDC.approve`; whitelist the router for its selectors and USDC for `approve`; **never** whitelist `USDC.transfer` or `transferFrom`. |
+| ACC-5 | Roles (`roleConfigBatchRequestAndApprove`): `PAYEE_AGENT` signs and approves meta-transactions for `payHost` (QB1) and may only request `payHostHeld` (QB4); Owner approves or cancels `payHostHeld`, `setRoutineLimit` and `approve` on the time-locked path. |
+| ACC-6 | Fund with Sepolia USDC; set allowance and routine limit through the time-locked path, staged at least one time-lock period before recording, with one further change left pending for the demo. |
+| TRS-1 | [S] Mint the **seller treasury Account** the same way; roles Owner (seller), Operator, Broadcaster. |
+| TRS-2 | [S] Whitelist `PayeeFactory.claim`, `PayeeVault.requestWithdraw`, `cancelWithdraw`, `executeWithdraw`; payouts to anywhere but the treasury itself are held for review. |
+| TRS-3 | [S] The treasury claims a team domain's vault (TXT `payee=<treasury>`), finalises, and `ownerOf(host) == treasury` (QB5). |
+| TRS-4 | [S] The seller's ERC-8004 agent wallet links to the same vault (VLT-4). |
 
 ---
 
@@ -397,6 +469,18 @@ TypeScript, viem. Hosted on the DigitalOcean droplet (pm2) unless noted.
 - SPEC-2: Comment on x402 issue #4320 and wg-domain-discovery #17 linking the spec.
 - SPEC-3: Before any public demo, report `wrapFetchWithPayment`'s cross-host redirect behaviour privately to the x402 maintainers (GitHub security advisory, fork test as reproduction), not on the public issue tracker. On stage, say it was reported.
 
+### 8.8 [Bloxchain] Governed payments components
+
+- BLX-1: `services/demo/agent-blox.ts`, a mode of DEMO-8: same budget, sellers and trace; each trace line names the layer that decided (`check:` off-chain, `governance:` Bloxchain, `router:` Payee on-chain). Signing: `createMetaTxParams` → `generateUnsignedMetaTransactionForNew` → `signMetaTransactionWithWallet` (not viem's `signMessage`). Payments above the routine limit go out as time-locked requests.
+- BLX-2: `services/demo/broadcaster.ts`: `requestAndApproveExecution` → `waitForTransactionAndAssertInner` → `readInnerOutcomes`; returns `COMPLETED` or `FAILED` with the named error. Signed payloads are bearer instruments: never in URLs or logs.
+- BLX-3: Seller (`services/demo/seller.ts`) adds the `payee-onchain` entry next to `exact` (section 6.6).
+- BLX-4: Facilitator (`services/demo/facilitator.ts`) registers the `payee-onchain` scheme: verify = `Paid` event check and replay guard; settle = no-op.
+- BLX-5: `@payee/verify`: tests that `payee-onchain` entries are matched and refused like `exact` (no code change expected: the check ignores the scheme name).
+- BLX-6: Setup scripts (`services/scripts/`): mint Accounts, configure guards and roles, stage time-locked actions; `blox-addresses.ts` checks `official-deployed-addresses.json` against Sepolia code.
+- BLX-7: `/governance` page in the app: held actions on both Accounts with requester role, amount, payee host, vault and countdown; Owner Approve / Cancel (wallet-signed); history with Etherscan links. [S] Each held payment shows the Payee status of its host (claimed / unclaimed / change pending) so the reviewer sees whether the recipient adopted Payee.
+- BLX-8: `/vault` shows when a vault's owner is a governed Account.
+- BLX-9: Verdict files (`payee-verdict/2`) for on-chain refusals; a `chain` step points at the Bloxchain transaction record and its inner outcome.
+
 ---
 
 ## 9. Chains and data placement
@@ -408,6 +492,9 @@ TypeScript, viem. Hosted on the DigitalOcean droplet (pm2) unless noted.
 | DNSSEC oracle                           | ENS's `DNSSECImpl` on Sepolia                                 |
 | ERC-8004 Identity, Reputation           | Official, Sepolia                                             |
 | Buyer payments to sellers               | Sepolia USDC `0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238`     |
+| [Bloxchain] `PayeeRouter`               | Sepolia (ours)                                                |
+| [Bloxchain] `BasicFactory`, `BasicAccount`, `EngineBlox`, definitions | Sepolia, official addresses read from `official-deployed-addresses.json` |
+| [Bloxchain] Buyer and seller treasury Accounts | Sepolia, `BasicAccount` clones minted by the team       |
 
 Why Sepolia, not Base: ENS and its DNSSEC oracle live on Ethereum. The address is the same on every chain where the factory exists, but claims are per chain.
 
@@ -415,7 +502,7 @@ Why Sepolia, not Base: ENS and its DNSSEC oracle live on Ethereum. The address i
 
 ## 10. Economic model (not built)
 
-Honest position: Payee is a public good with paid conveniences around it. Possible revenue: claim relays (build the proof and pay the gas for a seller), hosted status APIs, paid monitoring for marketplaces (section 17), and alerts when a challenge opens on a domain you own (a challenge only protects an owner who notices it; section 11.1). The Hedera "profitable agent" version of this (earning in Hedera USDC, HCS ledger) is a next step. Eventually the standard belongs to x402, agent frameworks and wallets; a startup can ship the reference implementation.
+Honest position: Payee is a public good with paid conveniences around it. Possible revenue: claim relays (build the proof and pay the gas for a seller), hosted status APIs, paid monitoring for marketplaces (section 17), and alerts when a challenge opens on a domain you own (a challenge only protects an owner who notices it; section 11.1). **[Bloxchain]** A governed agent account with a domain-bound recipient rule is also a product for teams running agent treasuries (setup, review console, alerts on held actions). The Hedera "profitable agent" version of this (earning in Hedera USDC, HCS ledger) is a next step. Eventually the standard belongs to x402, agent frameworks and wallets; a startup can ship the reference implementation.
 
 ---
 
@@ -431,6 +518,7 @@ Honest position: Payee is a public good with paid conveniences around it. Possib
 - ENS's DNSSEC oracle has an owner (`0x0F32…2353` on Sepolia) who can change trust anchors and algorithms.
 - ERC-8004 registries are upgradeable proxies; versions pinned.
 - ENS resolution is for discovery only; the check doesn't depend on it.
+- **[Bloxchain]** Governed Accounts rely on Bloxchain's audited core (Nethermind NM_0828 covers `contracts/core/`; `BasicAccount` and `BasicFactory` are outside that scope; say so). Meta-transaction paths skip the time-lock by design, so routine payments are bounded by the router's routine limit and the allowance, not by review. The demo time-lock is the shortest allowed; real deployments choose 1–90 days.
 
 ### 11.2 Threats
 
@@ -460,11 +548,17 @@ Honest position: Payee is a public good with paid conveniences around it. Possib
 | Shared platform (e.g. `*.vercel.app`) claims its tenants' vaults                                 | Hosts under private Public Suffix List entries refused (`SHARED_HOST`)                                                                                                        |
 | x402 V2 seller changes `payTo` per request                                                       | The vault is the payee that doesn't change; any routing happens after withdrawal                                                                                              |
 | A vault version has a bug                                                                        | New version = new factory = new addresses; buyers choose accepted versions (FAC-1)                                                                                            |
+| [Bloxchain] Fooled or compromised agent skips the off-chain check                                | The Account allows only `PayeeRouter`; the router pays only `payeeAddress(host)` (`PayToMismatch`)                                                                            |
+| [Bloxchain] Agent calls USDC directly                                                            | `USDC.transfer`/`transferFrom` never whitelisted; Bloxchain rejects (`NoPermission` / `TargetNotWhitelisted`)                                                                  |
+| [Bloxchain] Agent raises its own limit or budget                                                 | `setRoutineLimit` and `approve` are Owner-only on the time-locked path                                                                                                       |
+| [Bloxchain] Broadcaster key stolen                                                               | It can only submit what was signed; all rules are on-chain                                                                                                                    |
+| [Bloxchain] Replay of a `Paid` proof to a seller                                                 | `requestId` is single-use in the router and in the seller's verifier                                                                                                          |
 
 ### 11.3 Key handling
 
 - Keys only in server env; never in git, logs, verdicts or the event stream (redact at write).
 - Separate keys: demo buyers, seller owner, guardian, facilitator.
+- **[Bloxchain]** Separate keys for the buyer Account (Owner, Recovery, Broadcaster, `PAYEE_AGENT`) and the seller treasury (Owner, Operator); the agent never holds Owner, Broadcaster or Recovery.
 
 ---
 
@@ -482,7 +576,7 @@ The Ethereum Foundation's [mandate](https://ethereum.org/en/foundation/mandate/)
 ### Open source and free
 
 - **OS-1:** Every component is open source: contracts, `@payee/verify`, `payeeFetch()`, claim app, live page.
-- **OS-2:** **MIT for everything.** `SPDX-License-Identifier: MIT` in every file, root `LICENSE`, README pledge never to relicense more restrictively.
+- **OS-2:** **MIT for everything.** `SPDX-License-Identifier: MIT` in every file, root `LICENSE`, README pledge never to relicense more restrictively. **[Bloxchain]** Bloxchain (MPL-2.0) is used as published packages and deployed contracts, unmodified; README lists dependency licences.
 - **OS-3:** The rule is a public spec (SPEC-1); anyone can implement it without Payee code.
 - **OS-4:** Every service is self-hostable; nothing needs a Payee account.
 
@@ -556,6 +650,7 @@ The Ethereum Foundation's [mandate](https://ethereum.org/en/foundation/mandate/)
 | Claims, challenges, vaults, withdrawals | Yes: immutable contracts, DNSSEC oracle                                     |
 | `<host>.vault.payee.eth` resolution     | Yes while `payee.eth` is registered (10 years; anyone can renew)            |
 | Claim app, live page                    | Stop, but open source and self-hostable; the contracts can be used directly |
+| [Bloxchain] Governed Accounts and `PayeeRouter` | Yes: immutable router; Accounts are immutable clones controlled by their own keys |
 
 ---
 
@@ -569,6 +664,8 @@ The Ethereum Foundation's [mandate](https://ethereum.org/en/foundation/mandate/)
 | NFR-4 | Contracts verified on Etherscan; addresses in the README.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | NFR-5 | Foundry tests for every requirement ID in section 7; TS tests for every reason code; shared host-normalisation and address test vectors run in both languages.                                                                                                                                                                                                                                                                                                                                                         |
 | NFR-6 | Public repo; README with setup, architecture, the rule, why one address per domain (bare `payTo`, no memo), the `x402payto1` answer (time, not "no fetch"), real and demo window lengths, trust assumptions (including "someone has to watch"), known limits, a prior-art table naming at least GuardRail Pay, `x402payto1`, ZK Email, ethereum/ERCs#2132, Drips and ENS gasless DNSSEC and claiming only the combination, claims table, CROPS section, acknowledgement of ENSign as an idea reference (no code used). |
+| NFR-8 | **[Bloxchain]** Root-level `FEEDBACK.md`; Bloxchain Builder Feedback Form completed with the repo URL and the `FEEDBACK.md` link; completion noted in the submission write-up. |
+| NFR-9 | **[Bloxchain]** Latest public `@bloxchain/*` versions pinned (`npm view` recorded); current official deployment addresses only; README section "Governed payments (Bloxchain)" with setup, architecture and an explorer link for every demo flow. |
 | NFR-7 | Small, frequent commits; nothing written before Dec 4, 01:00 KL.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ---
@@ -592,9 +689,22 @@ Each is checked by reading a value. P1 items pass on Sepolia with hosts claimed 
 11. The factory, vault and resolver have no owner or admin functions and are not proxies (verified source); the team holds no resolver or subregistry roles on `payee.eth`, `vault.payee.eth` or `wallet.payee.eth`, and `PayeeWalletRegistrar` has no admin functions (role reads on Sepolia).
 12. The SDK refuses a `*.vercel.app` host with `SHARED_HOST`; MetaMask (browser extension, unmodified) on Sepolia resolves `<new host>.vault.payee.eth` in its send field to `payeeAddress(host)`.
 
+### P1b [Bloxchain]
+
+- B1. Pinned `@bloxchain/contracts` and `@bloxchain/sdk` are the latest public versions; every Bloxchain address comes from `official-deployed-addresses.json` and has code on Sepolia (script output).
+- B2. The buyer Account was minted through the official `BasicFactory`; roles and guards read back through the SDK match section 7.7.
+- B3. `PayeeRouter` deployed and verified on Sepolia; RTR-7 tests pass.
+- B4. Flows A1, R1, R2, R3, H1 (section 14.1) on Sepolia, each with an Etherscan link in the README; no USDC moves in any rejection.
+- B5. [S] The seller treasury owns a claimed vault (`ownerOf(host) == treasury`); S1 is on hold.
+- B6. [S] H2, H3, R4 on Sepolia.
+- B7. Verdict files for R2 and R3 recompute to their `id`.
+- B8. Root `FEEDBACK.md`; form submitted with the repo URL and `FEEDBACK.md` link; noted in the write-up.
+- B9. A 2–4 minute video shows at least A1, R1, R2 and one held action.
+
 ### Submission
 
 13. Live demo URL works; demo video ≤ 3 min plus a fallback recording; public repo with README per NFR-6.
+14. **[Bloxchain]** Separate 2–4 minute Bloxchain video (section 14.1), `FEEDBACK.md`, form, write-up note (NFR-8, 9).
 
 ---
 
@@ -612,6 +722,24 @@ Each is checked by reading a value. P1 items pass on Sepolia with hosts claimed 
 
 **Protect at all costs:** beat 1, the undeployed-vault payment, the redirect refusal (fallback video), beat 4, and the README prior-art table.
 
+The core video mentions governed payments in one sentence at most.
+
+### 14.1 [Bloxchain] Video (2–4 minutes): every result is an on-chain transaction
+
+| #  | Flow | Result | Decided by |
+| -- | ---- | ------ | ---------- |
+| A1 | Agent pays the honest seller $0.01 via `payHost` | **Allowed**: `COMPLETED`, USDC in the seller's vault | Bloxchain role + Payee router |
+| R1 | Agent signs `USDC.transfer(attacker, …)` | **Rejected**: `NoPermission` / `TargetNotWhitelisted` | Bloxchain |
+| R2 | Fooled agent (off-chain check bypassed on purpose) pays the hijacker's `payTo` | **Rejected**: `PayToMismatch`, record `FAILED` | Payee router, on-chain |
+| R3 | Agent pays $5 when the routine limit is $1 | **Rejected**: `OverRoutineLimit` | Payee router, on-chain |
+| H1 | Agent requests the $5 payment via `payHostHeld` | **On hold**: Owner reviews | Bloxchain time-lock |
+| H2 | Owner approves H1 early | **Rejected**: `BeforeReleaseTime` | Bloxchain |
+| H3 | Owner cancels a held payment to an unclaimed host after reading its status | **Cancelled** | Human, on-chain |
+| R4 | Agent tries `setRoutineLimit` or `approve` | **Rejected**: `NoPermission` | Bloxchain |
+| S1 | Seller treasury requests a vault payout to an outside address | **On hold** | Bloxchain + Payee vault |
+
+Script: (0:00) "an allowlisted token can still pay a hijacker; the allowlist doesn't check the recipient" → (0:25) the two Accounts and their actors, Payee's rule in one sentence → (0:50) A1 → (1:20) R1, R2 ("the off-chain check would catch R2 too; we bypassed it to show the chain enforces it") → (2:00) H1–H3 → (2:50) S1 → (3:20) close: "Bloxchain decides who may do what. Payee decides where the money may go." State the demo time-lock and the real 1–90 day range.
+
 ---
 
 ## 15. Milestones
@@ -623,6 +751,8 @@ Each is checked by reading a value. P1 items pass on Sepolia with hosts claimed 
 | **Sat Dec 5, 12:00**      | **Gate:** acceptance 1–12                                                                                                                                                                                                                                                                                                                                                                                           |
 | Sat afternoon to Sun noon | Challenge tests with recorded proofs; live page; spec; x402 issue comments; `PayeeVerifier` only if everything else is done                                                                                                                                                                                                                                                                                         |
 | Sun Dec 6, evening        | Demo video and fallback video, README (claims table, prior-art table, why one address per domain, window lengths), prior-art search repeated (Q5), live URL check                                                                                                                                                                                                                                                   |
+| [Bloxchain] One time-lock period before recording | Fork answers QB1–QB5; `PayeeRouter` deployed; Accounts minted and configured; allowance and limit staged on the time-locked path |
+| [Bloxchain] Before submission | Flows A1–R3, H1 on Sepolia; agent mode and broadcaster; `/governance`; README section; `FEEDBACK.md`; 2–4 min video; form |
 | **Mon Dec 7, 01:00**      | **Submission deadline**                                                                                                                                                                                                                                                                                                                                                                                             |
 
 ---
@@ -645,6 +775,12 @@ Each is checked by reading a value. P1 items pass on Sepolia with hosts claimed 
 | Judges confuse it with existing payee checkers (GuardRail Pay and others demo the same refusal)       | Scoring                                     | Lead with "your domain already has an address", not the refusal; README prior-art table presenting Payee as a combination (IDEA.md section 4)                                                                                                                                 |
 | x402 packages change during the event (fast-moving; 2.33.0 on Dec 4)                                  | Guard breaks                                | Pin `@x402/*` 2.33.0; the guard wraps the network fetch, not x402 internals                                                                                                                                                                                                   |
 | Contract scope overruns (DNSSEC wire-format parsing, challenge logic)                                 | Core demo                                   | Minimal challenge only; spec-only items stay unbuilt; cut order in section 5                                                                                                                                                                                                  |
+| [Bloxchain] The agent role can't self-approve a meta-transaction (QB1)                                 | Autonomy                                    | A second signer (Owner co-sign or an automated approver role) approves routine payments; still "several actors"; say so in the video                                                                                                                                          |
+| [Bloxchain] Judges ask "isn't the router doing the governing?"                                         | Scoring                                     | Yes, by design: Bloxchain governs which functions the agent can call; Payee governs the recipient, which Bloxchain's docs say it doesn't check. Both are needed                                                                                                               |
+| [Bloxchain] Judges see a custom scheme, not x402                                                       | Scoring                                     | Standard v2 headers and fields; scheme named honestly (6.6); sellers keep `exact`                                                                                                                                                                                              |
+| [Bloxchain] Account mint gas near Sepolia's per-transaction cap                                        | Setup                                       | Direct EOA mint with the SDK's gas-limit helper; mint once, early                                                                                                                                                                                                              |
+| [Bloxchain] The minimum time-lock delays staging                                                       | Demo                                        | Stage allowance, limit and the pending raise one time-lock period ahead; show pending state and the early-approval revert                                                                                                                                                     |
+| [Bloxchain] SDK peer dependency conflicts with viem 2.58.10 (QB2)                                      | Build                                       | Separate `services/blox` package with its own lockfile                                                                                                                                                                                                                        |
 
 ---
 
@@ -682,6 +818,7 @@ Each is checked by reading a value. P1 items pass on Sepolia with hosts claimed 
 - Helios light client for the status read.
 - Rule proposed as an x402 extension and an ERC.
 - Ethereum Mainnet deployment with a mainnet parent name (Q1).
+- **[Bloxchain]** Ask for (FEEDBACK.md): recipient-level guards for ERC-20 selectors, a calldata-predicate hook, and a role-scoped ERC-1271 path so governed Accounts can pay standard x402 `exact`. Fleets: many buyer Accounts sharing one policy and one review console.
 
 ---
 
@@ -697,6 +834,14 @@ Each is checked by reading a value. P1 items pass on Sepolia with hosts claimed 
 - **Q8. First enforcer:** which agent wallet or framework would refuse non-Payee `payTo` on routes it allowlists? Ask mentors and sponsors during the event.
 - **Q9. DS re-sign intervals:** the TLD measurements in section 11a are one snapshot (lower bounds). A time series over several days would give real intervals; also confirm a TXT record newly published on Cloudflare gets a fresh signature soon after.
 
+**[Bloxchain] Settle on a Sepolia fork first:**
+
+- **QB1.** Can the custom `PAYEE_AGENT` role both request and approve `payHost` with one meta-transaction signature (the "Integration Signer" pattern)?
+- **QB2.** Do `@bloxchain/sdk`'s peer dependencies accept viem 2.58.10?
+- **QB3.** Can a schema with a `string` argument be registered and whitelisted like `transfer(address,uint256)`? If not, RTR-8.
+- **QB4.** Can a role be allowed to *request* on the time-locked path while only the Owner *approves*, per function?
+- **QB5.** Can an Account be the claimant in `PayeeFactory.claim` through a governed call (proof calldata size, gas)?
+
 **Settled (evidence in section 11a):** ENSv2 wildcard resolution works end to end; current Sepolia ENSv2 addresses, price (45 MockUSDC for 10 years) and roles confirmed; the DNSSEC oracle on Sepolia works; ENSv2 parent control answered from source; sold domains are handled by the challenge window (FAC-5–9a); licence is MIT; the demo wallet is the MetaMask browser extension.
 
 ---
@@ -705,9 +850,15 @@ Each is checked by reading a value. P1 items pass on Sepolia with hosts claimed 
 
 | Prize requirement                                              | Covered by                                                                                                                                                                                                                                  |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ENS: ENS clearly improves identity/discoverability             | Every domain gets a resolving `<host>.vault.payee.eth` that is its payment address; people and domainless agents get a unique `<name>.wallet.payee.eth` (RES-1–3); ENSIP-25 link to ERC-8004                                                |
+| ENS: ENS clearly improves identity/discoverability             | Every domain gets a resolving `<host>.vault.payee.eth` that is its payment address; people and domainless agents get a unique `<name>.wallet.payee.eth` (RES-1–3); ENSIP-25 link to ERC-8004                                                                                                                           |
 | ENS: names registered and resolving on Sepolia/Mainnet         | `payee.eth` registered; wildcard names resolve (acceptance 1)                                                                                                                                                                               |
 | ENS: functional, no hard-coded values; live demo link          | NFR-1, NFR-2                                                                                                                                                                                                                                |
+| [Bloxchain] ParticleCS: latest public packages, current official addresses | ACC-1, NFR-9, B1 |
+| [Bloxchain] ParticleCS: at least one governed Account on a supported network | Buyer and seller treasury Accounts on Sepolia (ACC-2, TRS-1), B2 |
+| [Bloxchain] ParticleCS: repo with setup, architecture, explorer/tx links | NFR-9 README section |
+| [Bloxchain] ParticleCS: 2–4 min video, allowed and rejected actions enforced on-chain | Section 14.1, B4, B9 |
+| [Bloxchain] ParticleCS: root `FEEDBACK.md`, form, write-up note | NFR-8, B8 |
+| [Bloxchain] ParticleCS directions: multi-actor, fleets, review-before-settle, composable | Five actors on the buyer Account; buyer + treasury Accounts; held payments and payouts; Bloxchain + x402 + Payee + ERC-8004 + ENS |
 | Finalist: original, one sharp hook, something real, verifiable | "The domain is the payee": a combination not found in prior art (IDEA.md section 4); one story (section 14) with a visibly agentic buyer (DEMO-8); a tested finding (the redirect); acceptance criteria; README claims and prior-art tables |
 
 ---
@@ -715,6 +866,7 @@ Each is checked by reading a value. P1 items pass on Sepolia with hosts claimed 
 ## 20. References
 
 - [IDEA.md](IDEA.md): plan, prize texts, prior art, research.
+- **[Bloxchain]** [Developer docs](https://docs.bloxchain.app/developers), [Bloxchain-Protocol](https://github.com/PracticalParticle/Bloxchain-Protocol) (`docs/getting-started.md`, `docs/guard-controller.md`), [official deployed addresses](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/official-deployed-addresses.json), [Builder Feedback Form](https://forms.gle/DKkTisEkeEeh7nay7).
 - `ref/ensign`: idea reference only, not a dependency or code source (IDEA.md section 13).
 - `ref/erc8004`: official ERC-8004 contracts, commit `b9e466c` (IDEA.md section 6a).
 - `ref/hederaharness`: verdicts as data, evidence first, one event stream (IDEA.md section 14).
