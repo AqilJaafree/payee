@@ -5,7 +5,7 @@ import { AppHeader } from "@/components/app/app-header";
 import { AdminPanel } from "@/components/app/admin-panel";
 import { PageField } from "@/components/app/visuals";
 
-export const metadata: Metadata = { title: "Admin · Payee", description: "Read-only operations view of Payee wallets and the gas relayer." };
+export const metadata: Metadata = { title: "Admin · Payee", description: "Read-only operations view of Payee wallets and the gas relayer.", robots: { index: false, follow: false } };
 
 export default function Page() {
   return (

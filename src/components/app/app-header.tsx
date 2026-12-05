@@ -10,7 +10,6 @@ const LINKS = [
   { href: "/live", label: "Live" },
   { href: "/dashboard", label: "Wallet" },
   { href: "/recover", label: "Recover" },
-  { href: "/admin", label: "Admin" },
 ];
 
 export function AppHeader() {
