@@ -223,8 +223,8 @@ function VaultPreview() {
   return (
     <div className={`footer-try is-${status}`}>
       <div className="footer-try-head">
-        <span><i className="footer-try-led" /> VAULT LOOKUP</span>
-        <span>{status === "derived" ? "DERIVED LOCALLY" : status === "waiting" ? "NEEDS A FULL DOMAIN" : "EXAMPLE"}</span>
+        <span><i className="footer-try-led" /> Vault lookup</span>
+        <span>{status === "derived" ? "Derived locally" : status === "waiting" ? "Needs a full domain" : "Example"}</span>
       </div>
       <div className="footer-try-body">
         <label className="footer-label" htmlFor="footer-host">Your domain already has an address.</label>
@@ -279,7 +279,7 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="wrap footer-top-grid">
         <div className="footer-pitch">
-          <p className="footer-kicker"><span className="footer-dot" /> PAYEE PROTOCOL · HACKATHON BUILD</p>
+          <p className="footer-kicker"><span className="footer-dot" /> Payee protocol · hackathon build</p>
           <p className="footer-quote">Others check whether <code>payTo</code> was swapped.<br /><strong>With Payee, there’s no published address to replace.</strong></p>
           <nav className="footer-cols" aria-label="Footer">
             <div>
@@ -309,9 +309,9 @@ export function SiteFooter() {
       </div>
 
       <div className="wrap footer-meta">
-        <span>PAYEE · OPEN SOURCE · MIT</span>
-        <span>ETHGLOBAL AGENTIC MARKETS / 2026</span>
-        <a className="footer-up" href="#top">BACK TO TOP <span aria-hidden="true">↑</span></a>
+        <span>Payee · open source · MIT</span>
+        <span>ETHGlobal Agentic Markets / 2026</span>
+        <a className="footer-up" href="#top">Back to top <span aria-hidden="true">↑</span></a>
       </div>
     </footer>
   );
