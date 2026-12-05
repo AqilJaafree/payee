@@ -95,8 +95,18 @@ async function ten() {
   if (!vault) return report("10", "PENDING", "no vault deployed on Sepolia yet to call isValidSignature on");
   const arbitrary = keccak256(toHex(`arbitrary ${Date.now()}`));
   const r = await client.readContract({ address: vault, abi: vaultAbi, functionName: "isValidSignature", args: [arbitrary, "0x"] });
-  report("10", r === "0x1626ba7e" ? "FAIL" : "PASS", `isValidSignature(<arbitrary>) on ${vault} = ${r} (not magic). getAgentWallet = vault needs a linked agent (app → ERC-8004 agent)`);
+  report("10", r === "0x1626ba7e" ? "FAIL" : "PASS", `isValidSignature(<arbitrary>) on ${vault} = ${r} (not magic)`);
+  // TRS-4: the treasury's agent (npm run blox:treasury -- agent) points at the treasury's vault.
+  const agentId = BigInt(process.env.AGENT_ID ?? 11948);
+  const agentHost = process.env.AGENT_HOST ?? "treasury.nizarsyahmi37.com";
+  const [wallet, hostVault] = await Promise.all([
+    client.readContract({ address: IDENTITY_REGISTRY, abi: identityAbi, functionName: "getAgentWallet", args: [agentId] }),
+    client.readContract({ address: FACTORY, abi: factoryAbi, functionName: "addressOf", args: [agentHost] }),
+  ]);
+  report("10", same(wallet, hostVault) ? "PASS" : "FAIL", `getAgentWallet(${agentId}) = ${wallet}; vault of ${agentHost} = ${hostVault}`);
 }
+const IDENTITY_REGISTRY = getAddress("0x8004A818BFB912233c491871b3d84c89A494BD9e");
+const identityAbi = parseAbi(["function getAgentWallet(uint256 agentId) view returns (address)"]);
 
 async function eleven() {
   // Contracts: no owner/admin function, no EIP-1967 proxy slots.
