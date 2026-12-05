@@ -1,0 +1,8 @@
+**/node_modules
+**/.env*
+.next
+.netlify
+.git
+contracts
+services/verdicts
+.claude

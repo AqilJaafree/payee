@@ -11,7 +11,7 @@ import { VERDICT_DIR } from "./verdicts.ts";
  *   GET /evidence/<file>        what the check saw
  * On-chain events (claims, defences, withdrawals) the live page reads from the chain itself.
  *
- *   PORT (4030) · VERDICT_DIR · ALLOW_ORIGIN (default *)
+ *   PORT (4030) · HOST (127.0.0.1; 0.0.0.0 when hosted) · VERDICT_DIR · ALLOW_ORIGIN (default *)
  */
 const app = express();
 app.use((_req, res, next) => {
@@ -44,4 +44,5 @@ app.get("/verdicts/:file", serve("verdicts"));
 app.get("/evidence/:file", serve("evidence"));
 
 const port = Number(process.env.PORT ?? 4030);
-app.listen(port, "127.0.0.1", () => console.log(`[events] http://127.0.0.1:${port} · ${VERDICT_DIR}`));
+const host = process.env.HOST ?? "127.0.0.1";
+app.listen(port, host, () => console.log(`[events] http://${host}:${port} · ${VERDICT_DIR}`));

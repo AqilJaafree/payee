@@ -1,0 +1,15 @@
+# EVT-1 events server for the web app's /live page. Build context: the repo root.
+FROM node:22-slim
+WORKDIR /app
+
+COPY packages/ packages/
+RUN cd packages && npm ci --no-audit --no-fund
+
+COPY services/package.json services/package-lock.json services/
+RUN cd services && npm ci --omit=dev --no-audit --no-fund
+
+COPY services/demo/ services/demo/
+
+WORKDIR /app/services
+ENV HOST=0.0.0.0 PORT=4030 VERDICT_DIR=/data
+CMD ["node", "--conditions=source", "demo/events.ts"]
