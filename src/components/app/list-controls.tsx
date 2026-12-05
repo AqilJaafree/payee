@@ -13,12 +13,12 @@ type Options<T> = {
   /** The first sort is the default. */
   sorts: ListSort<T>[];
   pageSize?: number;
-  /** Controls show only once the list is longer than this. */
+  /** Controls show only once the list is longer than this (default 0: on every non-empty list). */
   threshold?: number;
 };
 
-/** Search, filter, sort and pagination for a list; inactive (shows everything) while the list is short. */
-export function useListControls<T>(items: T[], { text, filters = [], sorts, pageSize = 10, threshold = 10 }: Options<T>) {
+/** Search, filter, sort and pagination for a list; inactive (shows everything) while the list is empty. */
+export function useListControls<T>(items: T[], { text, filters = [], sorts, pageSize = 10, threshold = 0 }: Options<T>) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState(-1);
   const [sort, setSort] = useState(0);
