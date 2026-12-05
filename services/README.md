@@ -13,7 +13,8 @@ Scripts and demo actors. Keys live in `.env.keys` (git-ignored, mode 600; `npm r
 | `npm run buyer -- --mode plain\|payee --url <url>` | DEMO-3: stock `@x402/fetch` (`BUYER_PLAIN`), or the same client with the Payee check underneath (`BUYER_PAYEE`) |
 | `npm run agent -- --budget 0.03 --calls 3 --sellers <url,…>` | DEMO-8: quotes every seller, checks each, pays the cheapest that passes within its budget |
 | `npm run rehearse` | DEMO-5 (local): all of the above on an anvil fork of Sepolia, end to end |
-| `npm run events` | EVT-1: serves the verdicts Payee buyers recorded (`GET /events`, `/verdicts/<id>.json`, `/evidence/<file>`) on `PORT` (4030) for the web app's `/live` page (`NEXT_PUBLIC_EVENTS_URL`) |
+| `npm run events` | EVT-1: serves the verdicts Payee buyers recorded (`GET /events`, `/verdicts/<id>.json`, `/evidence/<file>`) on `PORT` (4030) for the web app's `/live` page (`NEXT_PUBLIC_EVENTS_URL`). With `INGEST_TOKEN` set it also takes uploads at `POST /ingest` |
+| `npm run buyer:live -- …`, `npm run agent:live -- …` | The same buyer and agent, also uploading each verdict and its evidence to the hosted events server named in `.env.events` (`EVENTS_INGEST_URL`, `EVENTS_TOKEN`; git-ignored) |
 
 ## Settings
 
@@ -30,6 +31,10 @@ All actors share these (defaults: the local rehearsal).
 | `VERDICT_DIR` | `services/verdicts/` (git-ignored). Every Payee check a buyer or the agent runs writes `verdicts/<id>.json`, its evidence, and a line in `events.jsonl` |
 
 Seller: `SELLER_HOST` (required), `PORT` (4101), `PRICE` in USDC (0.01), `PAY_TO` (address or key role), `REDIRECT_TO`, `MAX_TIMEOUT` (120 s), `LABEL`.
+
+## Hosted events server
+
+`Dockerfile.events` (build context: the repo root) runs `npm run events` with `HOST=0.0.0.0` and `VERDICT_DIR=/data`; mount a volume there. Set `INGEST_TOKEN` and `ALLOW_ORIGIN` (the web app's origin) on the host, and put the same token in `.env.events` with `EVENTS_INGEST_URL`. Uploads are checked: evidence must hash to its content-addressed path, and a verdict's id must match its event. A failed upload is logged and never stops a buyer.
 
 ## Local rehearsal
 

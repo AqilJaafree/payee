@@ -3,6 +3,7 @@ import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileEvidence, type CheckResult } from "../../packages/fetch/src/index.ts";
+import type { EvidenceStore } from "../../packages/verify/src/index.ts";
 
 /**
  * Where demo buyers keep what they checked (acceptance 6, EVT-1). Under VERDICT_DIR (default
@@ -11,6 +12,10 @@ import { fileEvidence, type CheckResult } from "../../packages/fetch/src/index.t
  *   verdicts/<id>.json   each verdict; keccak256 of its canonical JSON is its id
  *   events.jsonl         one typed event per verdict, for the live page (demo/events.ts serves it)
  * Verdicts carry no buyer identity; `actor` is the demo role name, never a key or address.
+ *
+ * With EVENTS_INGEST_URL and EVENTS_TOKEN set, each evidence file and verdict is also sent to a hosted
+ * events server (demo/events.ts, POST /ingest), so its /live page shows checks run on this machine.
+ * A failed upload is logged and never stops the buyer.
  */
 export const VERDICT_DIR = process.env.VERDICT_DIR ?? fileURLToPath(new URL("../verdicts/", import.meta.url));
 
@@ -29,8 +34,32 @@ export type VerdictEvent = {
   warnings: CheckResult["warnings"];
 };
 
+const INGEST_URL = process.env.EVENTS_INGEST_URL?.replace(/\/+$/, "");
+const INGEST_TOKEN = process.env.EVENTS_TOKEN;
+
+async function upload(body: unknown) {
+  if (!INGEST_URL || !INGEST_TOKEN) return;
+  try {
+    const res = await fetch(`${INGEST_URL}/ingest`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${INGEST_TOKEN}` },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) console.warn(`[verdicts] upload refused: ${res.status} ${await res.text()}`);
+  } catch (e) {
+    console.warn(`[verdicts] upload failed: ${(e as Error).message}`);
+  }
+}
+
 export function verdictRecorder(actor: string) {
-  const evidence = fileEvidence(VERDICT_DIR);
+  const local = fileEvidence(VERDICT_DIR);
+  const evidence: EvidenceStore = {
+    async save(name, content) {
+      const path = await local.save(name, content);
+      await upload({ kind: "evidence", path, content });
+      return path;
+    },
+  };
   const onVerdict = async (r: CheckResult, url: string) => {
     const v = r.verdict;
     await mkdir(join(VERDICT_DIR, "verdicts"), { recursive: true });
@@ -50,6 +79,7 @@ export function verdictRecorder(actor: string) {
       warnings: v.warnings,
     };
     await appendFile(join(VERDICT_DIR, "events.jsonl"), JSON.stringify(event) + "\n");
+    await upload({ kind: "verdict", verdict: v, event });
   };
   return { evidence, onVerdict };
 }
