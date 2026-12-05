@@ -16,14 +16,20 @@ export const passkeysSupported = () =>
 
 const buf = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 
-/** Creates a new discoverable passkey for `<label>.wallet.payee.eth`. The user handle is the label,
- * so signing in later can find the wallet from the passkey alone. */
-export async function createPasskey(label: string): Promise<Passkey> {
+/** Creates a new discoverable passkey for `<label>.wallet.payee.eth`. The user handle starts with the
+ * label, so signing in later can find the wallet from the passkey alone (see `labelOfHandle`).
+ *
+ * A recovery passkey gets its own handle, `<label>#<time>`. A password manager keeps one passkey per
+ * site and user handle and silently overwrites the old one, so reusing the bare label would delete the
+ * passkey the wallet still trusts, and with it the owner's power to cancel a recovery. */
+export async function createPasskey(label: string, opts: { recovery?: boolean } = {}): Promise<Passkey> {
   const name = `${label}.wallet.payee.eth`;
+  const handle = opts.recovery ? `${label}#${Date.now().toString(36)}` : label;
+  const displayName = opts.recovery ? `${name} (recovered ${new Date().toISOString().slice(0, 10)})` : name;
   const cred = (await navigator.credentials.create({
     publicKey: {
       rp: { name: "Payee", id: location.hostname },
-      user: { id: buf(new TextEncoder().encode(label)), name, displayName: name },
+      user: { id: buf(new TextEncoder().encode(handle)), name, displayName },
       challenge: buf(crypto.getRandomValues(new Uint8Array(32))),
       pubKeyCredParams: [{ type: "public-key", alg: -7 }], // ES256 = P-256
       authenticatorSelection: { residentKey: "required", userVerification: "required" },
@@ -42,6 +48,9 @@ export async function createPasskey(label: string): Promise<Passkey> {
     y: bytesToHex(raw.slice(-32)),
   };
 }
+
+/** The wallet label in a passkey's user handle: `alice` or, for a recovery passkey, `alice#<time>`. */
+export const labelOfHandle = (handle: string) => handle.split("#")[0];
 
 export type Assertion = { signature: Hex; credentialId: Hex; userHandle?: string };
 
