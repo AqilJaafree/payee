@@ -25,6 +25,7 @@ import { resolveDestination, type Destination } from "@/lib/vault/destination";
 import { agentRegistry, ensip25Key, hostHash, normalizeHost, payeeNames, vaultFactory, vaultOf, vaultParent, vaultsLive } from "@/lib/vault/config";
 import { useVaultSigner, type VaultSigner } from "@/lib/vault/signer";
 import { vaultActivity, type VaultActivity } from "@/lib/vault/activity";
+import { governedAccount, type Governed } from "@/lib/blox/governance";
 import { buildProof, dsFreshness, type BuiltProof } from "@/lib/vault/proof";
 import { ProofChain, VaultField } from "./visuals";
 import { AddressLink, Copy, Empty, Panel, Stat, StatusLine, TxLink, errorText, eth, formatWait, short, type Status } from "./ui";
@@ -47,6 +48,8 @@ type HostState = {
   withdrawals: Withdrawal[];
   chainTime: number;
   readAt: number;
+  /** BLX-8: set when the owner is a Bloxchain Account. */
+  governed: Governed | null;
 };
 
 const STATUS_TEXT: Record<HostStatusName, string> = {
@@ -101,6 +104,7 @@ export function VaultApp() {
         publicClient.readContract({ ...f, functionName: "vaultImplementation" }),
       ]);
       const deployed = !!code && code !== "0x";
+      const governed = owner === zeroAddress ? null : await governedAccount(owner);
       const withdrawDelay = await publicClient.readContract({ address: impl, abi: payeeVaultAbi, functionName: "withdrawDelay" });
       let withdrawals: Withdrawal[] = [];
       if (deployed) {
@@ -130,6 +134,7 @@ export function VaultApp() {
         withdrawals,
         chainTime: Number(block.timestamp),
         readAt: Date.now(),
+        governed,
       });
       setLoadError("");
     } catch (e) {
@@ -222,7 +227,7 @@ export function VaultApp() {
               <div className="app-stats">
                 <Stat label="Status" value={STATUS_TEXT[state.status]} tone={state.status === "changePending" ? "warn" : undefined} glyph={{ kind: "status", status: state.status }} />
                 <Stat label="Balance" value={`${eth(state.eth)} ETH${state.usdc !== null ? ` · ${fmtUsdc(state.usdc)} USDC` : ""}`} glyph={{ kind: "coins", empty: state.eth === 0n && !state.usdc }} />
-                <Stat label="Owner" value={state.owner === zeroAddress ? "none" : short(state.owner)} glyph={{ kind: "owner", owner: state.owner === zeroAddress ? undefined : state.owner }} />
+                <Stat label={state.governed ? "Owner · governed" : "Owner"} value={state.owner === zeroAddress ? "none" : short(state.owner)} glyph={{ kind: "owner", owner: state.owner === zeroAddress ? undefined : state.owner }} />
                 <Stat label="Contract" value={state.deployed ? "DEPLOYED" : "NOT YET (FUNDS SAFE)"} glyph={{ kind: "contract", deployed: state.deployed }} />
               </div>
 
@@ -230,6 +235,15 @@ export function VaultApp() {
                 <Panel title="Record" tag={`EPOCH ${state.epoch}`}>
                   <dl className="app-kv">
                     <div><dt>Owner</dt><dd>{state.owner === zeroAddress ? "—" : <AddressLink address={state.owner} />}</dd></div>
+                    {state.governed && (
+                      <div>
+                        <dt>Governed by</dt>
+                        <dd>
+                          Bloxchain Account v{state.governed.version} · owner key <AddressLink address={state.governed.owner} /> · time-lock{" "}
+                          {formatWait(Number(state.governed.timeLock))} · <Link href="/governance">held actions →</Link>
+                        </dd>
+                      </div>
+                    )}
                     <div><dt>Guardian</dt><dd>{state.guardian === zeroAddress ? "—" : <AddressLink address={state.guardian} />}</dd></div>
                     <div><dt>Claim window</dt><dd>{formatWait(Number(state.window))}</dd></div>
                     <div><dt>Withdraw delay</dt><dd>{formatWait(Number(state.withdrawDelay))}</dd></div>
