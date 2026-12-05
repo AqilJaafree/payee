@@ -8,6 +8,7 @@
  *   npm run blox:treasury -- payout     S1: the operator asks to pay USDC to an outside address → on hold
  *   npm run blox:treasury -- claim      TRS-3: claim TREASURY_HOST through the Account (needs the TXT record)
  *   npm run blox:treasury -- finalize   after the factory's window
+ *   npm run blox:treasury -- agent      TRS-4: link the operator's ERC-8004 agent to the treasury's vault
  *   npm run blox:treasury -- status
  *
  * Roles: Owner TREASURY_OWNER · Operator TREASURY_OPERATOR (runtime role) · Broadcaster BLOX_BROADCASTER ·
@@ -15,7 +16,9 @@
  *
  *   operator, meta-tx (no wait):  PayeeFactory.claim / finalizeClaim (the proof must name this Account, so a
  *                                 claim can only make the Account an owner), PayeeVault.executeWithdraw /
- *                                 cancelWithdraw (execute pays only the `to` fixed at request time)
+ *                                 cancelWithdraw (execute pays only the `to` fixed at request time),
+ *                                 PayeeVault.approveAgentWallet (lets the ERC-8004 registry set this vault as an
+ *                                 agent's wallet for up to 5 minutes; it moves no money)
  *   operator requests, owner approves after the time-lock:
  *                                 PayeeVault.requestWithdraw (its `to` is free, so it's held for review),
  *                                 USDC.transfer (any payout from the treasury)
@@ -39,7 +42,7 @@ import {
   resolveHandlerForSelectors,
   txIdFromReceipt,
 } from "@bloxchain/sdk";
-import { encodeFunctionData, keccak256, parseAbi, parseUnits, toBytes, toFunctionSelector, type Address, type Hex } from "viem";
+import { encodeFunctionData, keccak256, parseAbi, parseEventLogs, parseUnits, toBytes, toFunctionSelector, type Address, type Hex } from "viem";
 import { STATUS, payeeFactoryAbi, payeeVaultAbi } from "../../src/lib/vault/abi.ts";
 import * as B from "../blox/account.ts";
 
@@ -61,6 +64,7 @@ const SIG = {
   cancelWithdraw: "cancelWithdraw(uint256)",
   executeWithdraw: "executeWithdraw(uint256)",
   transfer: "transfer(address,uint256)",
+  approveAgentWallet: "approveAgentWallet(address,uint256,uint256)",
 } as const;
 type Fn = keyof typeof SIG;
 const SEL = Object.fromEntries(Object.entries(SIG).map(([k, v]) => [k, toFunctionSelector(v)])) as Record<Fn, Hex>;
@@ -71,6 +75,7 @@ const OP_NAME: Record<Fn, string> = {
   cancelWithdraw: "PAYEE_VAULT_CANCEL_WITHDRAW",
   executeWithdraw: "PAYEE_VAULT_EXECUTE_WITHDRAW",
   transfer: "ERC20_TRANSFER", // BasicAccount's built-in schema
+  approveAgentWallet: "PAYEE_VAULT_APPROVE_AGENT_WALLET",
 };
 const OP = Object.fromEntries(Object.entries(OP_NAME).map(([k, v]) => [k, keccak256(toBytes(v))])) as Record<Fn, Hex>;
 const A = B.TxAction;
@@ -155,6 +160,7 @@ async function guards(account: Address) {
     ["cancelWithdraw", META, vault],
     ["executeWithdraw", META, vault],
     ["transfer", HELD, B.USDC], // built in; registered already
+    ["approveAgentWallet", META, vault],
   ];
   const actions = [];
   for (const [k, acts] of want)
@@ -200,6 +206,8 @@ async function roles(account: Address) {
     ...(await grant(B.BROADCASTER_ROLE, SEL.finalizeClaim, [A.EXECUTE_META_REQUEST_AND_APPROVE])),
     ...(await grant(B.BROADCASTER_ROLE, SEL.cancelWithdraw, [A.EXECUTE_META_REQUEST_AND_APPROVE])),
     ...(await grant(B.BROADCASTER_ROLE, SEL.executeWithdraw, [A.EXECUTE_META_REQUEST_AND_APPROVE])),
+    ...(await grant(OPERATOR_ROLE, SEL.approveAgentWallet, [A.SIGN_META_REQUEST_AND_APPROVE])),
+    ...(await grant(B.BROADCASTER_ROLE, SEL.approveAgentWallet, [A.EXECUTE_META_REQUEST_AND_APPROVE])),
     // Money to a new place: the operator requests, the owner approves after the time-lock or cancels.
     ...(await grant(OPERATOR_ROLE, GC.EXECUTE_WITH_TIMELOCK_SELECTOR, [A.EXECUTE_TIME_DELAY_REQUEST])),
     ...(await grant(OPERATOR_ROLE, SEL.requestWithdraw, [A.EXECUTE_TIME_DELAY_REQUEST])),
@@ -279,6 +287,63 @@ async function claimStep(account: Address, step: "claim" | "finalizeClaim") {
   await status(account);
 }
 
+// TRS-4
+const REGISTRY = "0x8004A818BFB912233c491871b3d84c89A494BD9e" as Address;
+const registryAbi = parseAbi([
+  "function register(string agentURI) returns (uint256 agentId)",
+  "function ownerOf(uint256 agentId) view returns (address)",
+  "function getAgentWallet(uint256 agentId) view returns (address)",
+  "function setAgentWallet(uint256 agentId, address newWallet, uint256 deadline, bytes signature)",
+  "event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)",
+]);
+const runsFile = () => fileURLToPath(new URL("../blox/runs/treasury-sepolia.json", import.meta.url));
+
+async function agentLink(account: Address) {
+  const vault = await vaultOf();
+  const o = await B.publicClient.readContract({ address: B.FACTORY, abi: payeeFactoryAbi, functionName: "ownerOf", args: [hostHash] });
+  if (o.toLowerCase() !== account.toLowerCase()) throw new Error(`${HOST} isn't owned by the treasury yet (owner ${o}). Run claim and finalize first.`);
+  const operator = OPERATOR.account.address;
+  // Converges: reuse the agent recorded earlier, if the operator still owns it.
+  const prev = JSON.parse(await readFile(runsFile(), "utf8").catch(() => "{}")) as { flows?: { TRS4?: { agentId?: string; register?: Hex } } };
+  let agentId = prev.flows?.TRS4?.agentId ? BigInt(prev.flows.TRS4.agentId) : undefined;
+  let register = prev.flows?.TRS4?.register;
+  if (agentId !== undefined) {
+    const holder = await B.publicClient.readContract({ address: REGISTRY, abi: registryAbi, functionName: "ownerOf", args: [agentId] }).catch(() => undefined);
+    if (holder?.toLowerCase() !== operator.toLowerCase()) agentId = undefined;
+  }
+  if (agentId === undefined) {
+    const hash = await OPERATOR.writeContract({ address: REGISTRY, abi: registryAbi, functionName: "register", args: [`https://${HOST}/.well-known/agent-card.json`] });
+    const r = await B.publicClient.waitForTransactionReceipt({ hash });
+    if (r.status !== "success") throw new Error(`register reverted ${B.tx(hash)}`);
+    const mint = parseEventLogs({ abi: registryAbi, eventName: "Transfer", logs: r.logs }).find((l) => l.address.toLowerCase() === REGISTRY.toLowerCase());
+    if (!mint) throw new Error("No Transfer event: can't read the agent id");
+    agentId = mint.args.tokenId;
+    register = hash;
+    say(`✓ operator registered ERC-8004 agent ${agentId} ${B.tx(hash)}`);
+    await record({ TRS4: { ok: false, agentId: agentId.toString(), register, link: B.tx(hash) } });
+  } else say(`agent ${agentId} (registered earlier, owned by the operator)`);
+
+  const current = await B.publicClient.readContract({ address: REGISTRY, abi: registryAbi, functionName: "getAgentWallet", args: [agentId] });
+  if (current.toLowerCase() === vault.toLowerCase()) return say(`✓ getAgentWallet(${agentId}) = ${vault}: already linked`);
+
+  // The vault approves the link (operator-signed meta-transaction through the Account), then the agent's owner
+  // asks the registry to set it. The registry checks the vault's ERC-1271 answer, valid for at most 5 minutes.
+  const deadline = (await B.publicClient.getBlock()).timestamp + 270n;
+  const args = B.argsOf(encodeFunctionData({ abi: payeeVaultAbi, functionName: "approveAgentWallet", args: [REGISTRY, agentId, deadline] }));
+  const approve = check(`vault.approveAgentWallet(agent ${agentId}) through the treasury`, account, await B.metaExecute(account, OPERATOR, vault, SEL.approveAgentWallet, OP.approveAgentWallet, args));
+  const hash = await OPERATOR.writeContract({ address: REGISTRY, abi: registryAbi, functionName: "setAgentWallet", args: [agentId, vault, deadline, "0x"], gas: 300_000n });
+  const r = await B.publicClient.waitForTransactionReceipt({ hash });
+  say(`${r.status === "success" ? "✓" : "✗"} registry.setAgentWallet(${agentId}, vault) ${B.tx(hash)}`);
+  let wallet: Address = current;
+  for (let i = 0; i < 10 && wallet.toLowerCase() !== vault.toLowerCase(); i++) {
+    if (i) await new Promise((res) => setTimeout(res, 3000));
+    wallet = await B.publicClient.readContract({ address: REGISTRY, abi: registryAbi, functionName: "getAgentWallet", args: [agentId], blockNumber: r.blockNumber });
+  }
+  const ok = wallet.toLowerCase() === vault.toLowerCase();
+  say(`${ok ? "✓" : "✗"} getAgentWallet(${agentId}) = ${wallet} (vault ${vault})`);
+  await record({ TRS4: { ok, agentId: agentId.toString(), register, approve: approve.transactionHash, setAgentWallet: hash, link: B.tx(hash) } });
+}
+
 async function status(account: Address) {
   const [[s, challenger, end], o, vault, tl] = await Promise.all([
     B.publicClient.readContract({ address: B.FACTORY, abi: payeeFactoryAbi, functionName: "status", args: [hostHash] }),
@@ -319,6 +384,7 @@ if (cmd === "setup") {
   if (cmd === "payout") await payout(a);
   else if (cmd === "claim") await claimStep(a, "claim");
   else if (cmd === "finalize") await claimStep(a, "finalizeClaim");
+  else if (cmd === "agent") await agentLink(a);
   else if (cmd === "status") await status(a);
-  else throw new Error("usage: blox-treasury.ts <setup|payout|claim|finalize|status>");
+  else throw new Error("usage: blox-treasury.ts <setup|payout|claim|finalize|agent|status>");
 }

@@ -5,7 +5,7 @@
   "flows": {
     "setup": {
       "ok": true,
-      "at": "2026-12-06T03:58:28.051Z"
+      "at": "2026-12-06T05:15:41.292Z"
     },
     "S1": {
       "ok": true,
@@ -28,6 +28,15 @@
       "tx": "0xf0c025e723df7cd2b7962ef20a11029c882c506d721356631478d1fd3817a816",
       "link": "https://sepolia.etherscan.io/tx/0xf0c025e723df7cd2b7962ef20a11029c882c506d721356631478d1fd3817a816",
       "at": "2026-12-06T04:56:07.051Z"
+    },
+    "TRS4": {
+      "ok": true,
+      "agentId": "11948",
+      "register": "0x0d2f2528516b5a28035086a4cb103cd6c42feea16ae15b59ee3c78bccd7ade04",
+      "approve": "0xabaca7f50bdce074b8436969b18f39c5b69ecd62d7161015548c5ca8681f16c9",
+      "setAgentWallet": "0xe7f0d598f621ac3750c3ef5d4ef19dd240b3cb3fd9b9bf407d06f141d0d147d0",
+      "link": "https://sepolia.etherscan.io/tx/0xe7f0d598f621ac3750c3ef5d4ef19dd240b3cb3fd9b9bf407d06f141d0d147d0",
+      "at": "2026-12-06T05:16:53.254Z"
     }
   }
 }
