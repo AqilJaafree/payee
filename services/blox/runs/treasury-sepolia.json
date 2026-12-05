@@ -16,6 +16,12 @@
       "amount": "10000",
       "direct": "reverted https://sepolia.etherscan.io/tx/0x55b7970358e8f1d46f7e3a0e6eb80c5953a5a82487fab2886af552405427c2c7",
       "at": "2026-12-06T03:59:50.904Z"
+    },
+    "claim": {
+      "ok": true,
+      "tx": "0xcc1d60e265805811147b3a98fcabc187ce332238ae1dd0340e08f73544e97de9",
+      "link": "https://sepolia.etherscan.io/tx/0xcc1d60e265805811147b3a98fcabc187ce332238ae1dd0340e08f73544e97de9",
+      "at": "2026-12-06T04:39:50.589Z"
     }
   }
 }
