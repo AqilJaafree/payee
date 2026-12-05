@@ -24,9 +24,10 @@ import { ERROR_TEXT, STATUS, identityRegistryAbi, payeeFactoryAbi, payeeNamesAbi
 import { resolveDestination, type Destination } from "@/lib/vault/destination";
 import { agentRegistry, ensip25Key, hostHash, normalizeHost, payeeNames, vaultFactory, vaultOf, vaultParent, vaultsLive } from "@/lib/vault/config";
 import { useVaultSigner, type VaultSigner } from "@/lib/vault/signer";
+import { vaultActivity, type VaultActivity } from "@/lib/vault/activity";
 import { buildProof, dsFreshness, type BuiltProof } from "@/lib/vault/proof";
 import { ProofChain, VaultField } from "./visuals";
-import { AddressLink, Copy, Empty, Panel, Stat, StatusLine, errorText, eth, formatWait, short, type Status } from "./ui";
+import { AddressLink, Copy, Empty, Panel, Stat, StatusLine, TxLink, errorText, eth, formatWait, short, type Status } from "./ui";
 
 type Withdrawal = { id: number; token: Address; to: Address; amount: bigint; executeAt: bigint; epoch: bigint; done: boolean };
 type HostState = {
@@ -243,6 +244,7 @@ export function VaultApp() {
                 {isOwner && <AgentLink state={state} wallet={wallet} onDone={load} now={now} />}
                 {isOwner && <TextRecords state={state} wallet={wallet} onDone={load} />}
                 {!state.deployed && <DeployPanel state={state} wallet={wallet} onDone={load} />}
+                <ActivityPanel host={host} vault={vaultOf(host)!} refresh={state.readAt} />
               </div>
             </>
           )}
@@ -906,6 +908,109 @@ function LinksPanel({ state, wallet, onDone }: Props) {
 
 
 const fmtUsdc = (v: bigint) => Number(formatUnits(v, 6)).toLocaleString(undefined, { maximumFractionDigits: 2 });
+
+// ------------------------------------------------------------------ activity
+
+const ACTIVITY_LABEL: Record<VaultActivity["name"], string> = {
+  ClaimOpened: "CLAIM OPENED",
+  ClaimDefended: "CLAIM DEFENDED",
+  ClaimFinalized: "CLAIMED",
+  ClaimLapsed: "CLAIM LAPSED",
+  VaultDeployed: "DEPLOYED",
+  WithdrawRequested: "WITHDRAW REQUESTED",
+  WithdrawCancelled: "WITHDRAW CANCELLED",
+  WithdrawExecuted: "WITHDRAWN",
+  TextChanged: "TEXT RECORD",
+  AgentWalletApproved: "AGENT LINKED",
+  Received: "RECEIVED",
+  Sent: "SENT",
+  PaidViaRouter: "PAID VIA ROUTER",
+};
+const ACTIVITY_GROUPS: { label: string; names: VaultActivity["name"][] }[] = [
+  { label: "Payments", names: ["Received", "PaidViaRouter", "Sent"] },
+  { label: "Withdrawals", names: ["WithdrawRequested", "WithdrawCancelled", "WithdrawExecuted"] },
+  { label: "Ownership", names: ["ClaimOpened", "ClaimDefended", "ClaimFinalized", "ClaimLapsed", "VaultDeployed"] },
+  { label: "Records", names: ["TextChanged", "AgentWalletApproved"] },
+];
+
+const usdcText = (v: unknown) => `${formatUnits(v as bigint, 6)} USDC`;
+
+function activityDetail(it: VaultActivity) {
+  const a = it.args;
+  switch (it.name) {
+    case "ClaimOpened": {
+      const by = short(a.challenger as string);
+      return `by ${by}${(a.currentOwner as string) !== zeroAddress ? ` against owner ${short(a.currentOwner as string)}` : ""} · window ends ${new Date(Number(a.end) * 1000).toLocaleString()}`;
+    }
+    case "ClaimDefended": return `owner ${short(a.owner as string)} defended against ${short(a.challenger as string)}`;
+    case "ClaimFinalized": return `owner ${short(a.owner as string)}${(a.previousOwner as string) !== zeroAddress ? ` (was ${short(a.previousOwner as string)})` : ""} · guardian ${short(a.guardian as string)} · epoch ${a.epoch}`;
+    case "ClaimLapsed": return `claim by ${short(a.challenger as string)} wasn't finalised in time`;
+    case "VaultDeployed": return `contract at ${short(a.vault as string)}`;
+    case "WithdrawRequested": {
+      // Withdrawals are ETH or USDC (the only tokens the page offers).
+      const token = (a.token as string) === zeroAddress ? `${eth(a.amount as bigint)} ETH` : usdcText(a.amount);
+      return `#${a.id} · ${token} to ${short(a.to as string)} · after ${new Date(Number(a.executeAt) * 1000).toLocaleString()}`;
+    }
+    case "WithdrawCancelled": return `#${a.id} by ${short(a.by as string)}`;
+    case "WithdrawExecuted": return `#${a.id}`;
+    case "TextChanged": return `${a.key} = ${String(a.value).slice(0, 80)}`;
+    case "AgentWalletApproved": return `agent #${a.agentId} on ${short(a.registry as string)}`;
+    case "Received": return `${usdcText(a.value)} from ${short(a.from as string)}`;
+    case "Sent": return `${usdcText(a.value)} to ${short(a.to as string)}`;
+    case "PaidViaRouter": return `${usdcText(a.amount)} from ${short(a.payer as string)}${a.held ? " · approved after a hold" : ""} · request ${short(a.requestId as string)}`;
+  }
+}
+
+/** The vault's history: claims, payments in, withdrawals, records. Read from the chain, nothing stored. */
+function ActivityPanel({ host, vault, refresh }: { host: string; vault: Address; refresh: number }) {
+  const [items, setItems] = useState<VaultActivity[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    vaultActivity(host, vault)
+      .then((x) => live && (setItems(x), setError(null)))
+      .catch((e) => live && setError(errorText(e)));
+    return () => {
+      live = false;
+    };
+  }, [host, vault, refresh]);
+  return (
+    <Panel title="Activity" tag={items ? `${items.length} EVENTS` : "LOADING"} className="app-wide app-activity">
+      {error && <p className="app-status is-error">{error}</p>}
+      {items && items.length === 0 && <Empty glyph={{ kind: "ticker", seed: vault }}>Nothing yet. Payments, claims and withdrawals for {host} show up here.</Empty>}
+      {items && items.length > 0 && <ActivityList items={items} />}
+      <p className="app-fine">ETH sent straight to a vault emits no event, so it shows in the balance only.</p>
+    </Panel>
+  );
+}
+
+function ActivityList({ items }: { items: VaultActivity[] }) {
+  const order = (a: VaultActivity, b: VaultActivity) => (a.block === b.block ? a.logIndex - b.logIndex : a.block < b.block ? -1 : 1);
+  const { visible, controls, pager } = useListControls(items, {
+    text: (it) => `${ACTIVITY_LABEL[it.name]} ${activityDetail(it)} ${it.tx}`,
+    filters: ACTIVITY_GROUPS.map((g) => ({ label: g.label, test: (it: VaultActivity) => g.names.includes(it.name) })),
+    sorts: [
+      { label: "Newest", compare: (a, b) => order(b, a) },
+      { label: "Oldest", compare: order },
+      { label: "Type", compare: (a, b) => ACTIVITY_LABEL[a.name].localeCompare(ACTIVITY_LABEL[b.name]) || order(b, a) },
+    ],
+  });
+  return (
+    <>
+      {controls}
+      <ol className="app-events">
+        {visible.map((it) => (
+          <li key={`${it.tx}-${it.logIndex}-${it.name}`}>
+            <span className={`app-ev ev-vault-${it.name}`}>{ACTIVITY_LABEL[it.name]}</span>
+            <span className="app-ev-detail">{activityDetail(it)}</span>
+            <TxLink hash={it.tx} />
+          </li>
+        ))}
+      </ol>
+      {pager}
+    </>
+  );
+}
 
 function ago(unix: number) {
   return formatWait(Math.max(0, Math.floor(Date.now() / 1000) - unix));
