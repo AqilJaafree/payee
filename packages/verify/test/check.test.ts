@@ -147,7 +147,7 @@ describe("reason codes (6.5), one test each", () => {
 });
 
 describe("[Bloxchain] payee-onchain entries (BLX-5)", () => {
-  const ROUTER = "0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A";
+  const ROUTER = "0xCc18d53460a1f4A70024751beF1CD3E0686418Fc";
   const onchain = (payTo: string) => ({ scheme: "payee-onchain", payTo, extra: { router: ROUTER, requestId: `0x${"ab".repeat(32)}` } });
 
   test("matched like exact when payTo is the host's vault", async () => {

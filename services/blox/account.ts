@@ -59,7 +59,9 @@ export const RBAC_DEFS = getOfficialAddress(network, "RuntimeRBACDefinitions") a
 // Payee
 export const FACTORY = getAddress(process.env.VAULT_FACTORY ?? "0xec9E37B1Fc22C3472593d443141621B6343Fb4e7");
 export const USDC = getAddress(process.env.USDC ?? "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238");
-export const ROUTER = getAddress(process.env.PAYEE_ROUTER ?? "0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A");
+export const ROUTER = getAddress(process.env.PAYEE_ROUTER ?? "0xCc18d53460a1f4A70024751beF1CD3E0686418Fc");
+/** Router v1 (no claimed-host rule). Kept so setup can take it off the Account's lists and revoke its allowance. */
+export const LEGACY_ROUTERS = [getAddress("0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A")];
 /** The buyer Account: index 0 of BLOX_OWNER's deterministic mints unless BLOX_ACCOUNT says otherwise. */
 export const ACCOUNT_INDEX = BigInt(process.env.BLOX_ACCOUNT_INDEX ?? 0);
 
@@ -74,6 +76,7 @@ export const routerAbi = parseAbi([
   "error OverRoutineLimit(uint256 amount, uint256 limit)",
   "error RequestReplayed(bytes32 requestId)",
   "error InvalidHost(string host)",
+  "error HostUnclaimed(string host)",
   "error ZeroAmount()",
 ]);
 export const erc20 = parseAbi([

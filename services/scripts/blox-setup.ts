@@ -15,8 +15,12 @@
  * 5. USDC for the account (from BUYER_AGENT), then the starting budget and routine limit. A 1-day time-lock
  *    can't be waited out before submission, so these two are set once with an owner-signed meta-transaction
  *    and that grant is then removed: from then on both are time-locked. A raise is left pending (ACC-6).
+ *
+ * Moving to a new PayeeRouter (B.ROUTER; earlier ones in B.LEGACY_ROUTERS) runs the same steps: held items that
+ * target an old router are cancelled, the old router comes off the Account's lists, the new one goes on, and the
+ * budget and limit are set on it the same one-time way, with the old router's allowance set to zero.
  */
-import { BasicFactory, RoleConfigActionType, GuardConfigActionType, basicFactorySendGasLimit, encodeAddFunctionToRole, encodeAddTargetToWhitelist, encodeAddWallet, encodeCreateRole, encodeRegisterFunction, encodeRemoveFunctionFromRole, resolveHandlerForSelectors } from "@bloxchain/sdk";
+import { BasicFactory, RoleConfigActionType, GuardConfigActionType, basicFactorySendGasLimit, encodeAddFunctionToRole, encodeAddTargetToWhitelist, encodeAddWallet, encodeRemoveTargetFromWhitelist, encodeCreateRole, encodeRegisterFunction, encodeRemoveFunctionFromRole, resolveHandlerForSelectors } from "@bloxchain/sdk";
 import { encodeFunctionData, parseAbi, formatEther, formatUnits, parseEther, parseUnits, type Address, type Hex } from "viem";
 import * as B from "../blox/account.ts";
 
@@ -110,10 +114,14 @@ async function guards(account: Address) {
     ["setRoutineLimit", B.ROUTER],
     ["approve", B.USDC],
   ];
+  const legacy = new Set(B.LEGACY_ROUTERS.map((a) => a.toLowerCase()));
   for (const [k, target] of targets) {
     const listed = supported.has(B.SEL[k].toLowerCase()) ? ((await g.getFunctionWhitelistTargets(B.SEL[k])) as Address[]) : [];
     if (!listed.some((t) => t.toLowerCase() === target.toLowerCase()))
       actions.push({ actionType: GuardConfigActionType.ADD_TARGET_TO_WHITELIST, data: encodeAddTargetToWhitelist(B.publicClient as never, B.GUARD_DEFS, B.SEL[k], target) });
+    // An old router comes off the list: only the current one may be paid through.
+    for (const old of listed.filter((t) => legacy.has(t.toLowerCase())))
+      actions.push({ actionType: GuardConfigActionType.REMOVE_TARGET_FROM_WHITELIST, data: encodeRemoveTargetFromWhitelist(B.publicClient as never, B.GUARD_DEFS, B.SEL[k], old) });
   }
   if (!actions.length) return say("guards: already configured");
   check(`guard batch (${actions.length} actions)`, account, await B.guardBatch(account, actions));
@@ -150,11 +158,10 @@ async function roles(account: Address) {
     ...(await grant("agent", B.PAYEE_AGENT_ROLE, GC.EXECUTE_WITH_TIMELOCK_SELECTOR, [A.EXECUTE_TIME_DELAY_REQUEST])),
     ...(await grant("agent", B.PAYEE_AGENT_ROLE, B.SEL.payHostHeld, [A.EXECUTE_TIME_DELAY_REQUEST])),
     ...(await grant("owner", B.OWNER_ROLE, B.SEL.payHostHeld, [A.EXECUTE_TIME_DELAY_APPROVE, A.EXECUTE_TIME_DELAY_CANCEL])),
-    // Budget and limit: the owner's, time-locked; plus a one-time meta grant to set the starting values.
+    // Budget and limit: the owner's, time-locked; plus a one-time meta grant to set the starting values (the
+    // broadcaster's half of it is added in money(), only while it's needed).
     ...(await grant("owner", B.OWNER_ROLE, B.SEL.setRoutineLimit, [A.EXECUTE_TIME_DELAY_REQUEST, A.EXECUTE_TIME_DELAY_APPROVE, A.EXECUTE_TIME_DELAY_CANCEL, A.SIGN_META_REQUEST_AND_APPROVE])),
-    ...(await grant("broadcaster", B.BROADCASTER_ROLE, B.SEL.setRoutineLimit, [A.EXECUTE_META_REQUEST_AND_APPROVE])),
     ...(await grant("owner", B.OWNER_ROLE, B.SEL.approve, [A.EXECUTE_TIME_DELAY_REQUEST, A.EXECUTE_TIME_DELAY_APPROVE, A.EXECUTE_TIME_DELAY_CANCEL, A.SIGN_META_REQUEST_AND_APPROVE])),
-    ...(await grant("broadcaster", B.BROADCASTER_ROLE, B.SEL.approve, [A.EXECUTE_META_REQUEST_AND_APPROVE])),
   ];
   if (!actions.length) return say("roles: already configured");
   check(`role batch (${actions.length} actions)`, account, await B.roleBatch(account, actions as never));
@@ -173,7 +180,34 @@ async function money(account: Address) {
   const limit = await B.publicClient.readContract({ address: B.ROUTER, abi: B.routerAbi, functionName: "routineLimit", args: [account, B.USDC] });
   const rbac = B.rbac(OWNER, account);
   const ownerGrants = (await rbac.getActiveRolePermissions(B.OWNER_ROLE)) as { functionSelector: Hex; grantedActionsBitmap: number }[];
-  const metaLeft = ownerGrants.some((p) => [B.SEL.approve, B.SEL.setRoutineLimit].includes(p.functionSelector.toLowerCase() as Hex) && (Number(p.grantedActionsBitmap) & B.bit(B.TxAction.SIGN_META_REQUEST_AND_APPROVE)));
+  let metaLeft = ownerGrants.some((p) => [B.SEL.approve, B.SEL.setRoutineLimit].includes(p.functionSelector.toLowerCase() as Hex) && (Number(p.grantedActionsBitmap) & B.bit(B.TxAction.SIGN_META_REQUEST_AND_APPROVE)));
+  const legacyAllowances = await Promise.all(B.LEGACY_ROUTERS.map(async (r) => [r, await B.publicClient.readContract({ address: B.USDC, abi: B.erc20, functionName: "allowance", args: [account, r] })] as const));
+  const needsSetup = allowance === 0n || limit === 0n || legacyAllowances.some(([, a]) => a > 0n);
+  if (needsSetup) {
+    // First setup or a new router: the one-time owner meta-transaction; it's removed below once the values are set.
+    const A = B.TxAction;
+    const g = B.guard(OWNER, account);
+    const regrant = async (role: Hex, sel: Hex, actions: number[]) => [
+      { actionType: RoleConfigActionType.REMOVE_FUNCTION_FROM_ROLE, data: encodeRemoveFunctionFromRole(B.publicClient as never, B.RBAC_DEFS, role, sel) },
+      { actionType: RoleConfigActionType.ADD_FUNCTION_TO_ROLE, data: encodeAddFunctionToRole(B.publicClient as never, B.RBAC_DEFS, role, { functionSelector: sel, grantedActionsBitmap: B.bit(...actions), handlerForSelectors: await resolveHandlerForSelectors(g as never, sel) } as never) },
+    ];
+    const ownerActs = [A.EXECUTE_TIME_DELAY_REQUEST, A.EXECUTE_TIME_DELAY_APPROVE, A.EXECUTE_TIME_DELAY_CANCEL, A.SIGN_META_REQUEST_AND_APPROVE];
+    const actions = metaLeft
+      ? []
+      : [...(await regrant(B.OWNER_ROLE, B.SEL.setRoutineLimit, ownerActs)), ...(await regrant(B.OWNER_ROLE, B.SEL.approve, ownerActs))];
+    // The broadcaster submits them; the role step above may have granted that already.
+    const bcast = new Set(((await rbac.getActiveRolePermissions(B.BROADCASTER_ROLE)) as { functionSelector: Hex }[]).map((p) => p.functionSelector.toLowerCase()));
+    for (const sel of [B.SEL.setRoutineLimit, B.SEL.approve])
+      if (!bcast.has(sel.toLowerCase()))
+        actions.push({ actionType: RoleConfigActionType.ADD_FUNCTION_TO_ROLE, data: encodeAddFunctionToRole(B.publicClient as never, B.RBAC_DEFS, B.BROADCASTER_ROLE, { functionSelector: sel, grantedActionsBitmap: B.bit(A.EXECUTE_META_REQUEST_AND_APPROVE), handlerForSelectors: await resolveHandlerForSelectors(g as never, sel) } as never) });
+    if (actions.length) check("one-time owner meta grant for budget and limit", account, await B.roleBatch(account, actions as never));
+    metaLeft = true;
+  }
+  for (const [old, a] of legacyAllowances)
+    if (a > 0n && metaLeft) {
+      const r = await B.metaExecute(account, OWNER, B.USDC, B.SEL.approve, B.OP.approve, B.argsOf(encodeFunctionData({ abi: B.erc20, functionName: "approve", args: [old, 0n] })));
+      check(`old router ${old}: allowance ${usdc(a)} → 0`, account, r);
+    }
   if (allowance === 0n && metaLeft) {
     const r = await B.metaExecute(account, OWNER, B.USDC, B.SEL.approve, B.OP.approve, B.argsOf(encodeFunctionData({ abi: B.erc20, functionName: "approve", args: [B.ROUTER, BUDGET] })));
     check(`budget: approve(router, ${usdc(BUDGET)}), owner-signed once`, account, r);
@@ -203,12 +237,24 @@ async function money(account: Address) {
   const pending = (await B.guard(OWNER, account).getPendingTransactions()) as bigint[];
   let raisePending = false;
   for (const id of pending) {
-    const t = (await B.guard(OWNER, account).getTransaction(id)) as unknown as { params: { executionSelector: Hex } };
-    if (t.params.executionSelector.toLowerCase() === B.SEL.setRoutineLimit.toLowerCase()) raisePending = true;
+    const t = (await B.guard(OWNER, account).getTransaction(id)) as unknown as { params: { executionSelector: Hex; target: Address } };
+    if (t.params.executionSelector.toLowerCase() === B.SEL.setRoutineLimit.toLowerCase() && t.params.target.toLowerCase() === B.ROUTER.toLowerCase()) raisePending = true;
   }
   if (!raisePending) {
     const r = await B.timeLockRequest(account, OWNER, B.ROUTER, B.SEL.setRoutineLimit, B.OP.setRoutineLimit, B.argsOf(encodeFunctionData({ abi: B.routerAbi, functionName: "setRoutineLimit", args: [B.USDC, RAISE] })));
     say(`${r.status === "success" ? "✓" : "✗"} pending: owner requests setRoutineLimit(USDC, ${usdc(RAISE)}) on the time-locked path ${B.tx(r.transactionHash)}`);
+  }
+}
+
+// Held items that would run against an old router can't do anything useful once it's off the lists: cancel them.
+async function retireLegacy(account: Address) {
+  const g = B.guard(OWNER, account);
+  const legacy = new Set(B.LEGACY_ROUTERS.map((a) => a.toLowerCase()));
+  for (const id of (await g.getPendingTransactions()) as bigint[]) {
+    const t = (await g.getTransaction(id)) as unknown as { params: { target: Address; executionSelector: Hex } };
+    if (!legacy.has(t.params.target.toLowerCase())) continue;
+    const r = await B.timeLockDecide(account, OWNER, id, "cancel");
+    say(`${r.status === "success" ? "✓" : "✗"} cancelled held #${id} (it targets old router ${t.params.target}) ${B.tx(r.transactionHash)}`);
   }
 }
 
@@ -227,6 +273,7 @@ async function summary(account: Address) {
 
 await gas();
 const account = await mintAccount();
+await retireLegacy(account);
 await guards(account);
 await roles(account);
 await money(account);

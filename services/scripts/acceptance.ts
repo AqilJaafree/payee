@@ -177,7 +177,7 @@ async function twelve() {
 }
 
 // [Bloxchain] P1b
-const ROUTER = getAddress("0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A");
+const ROUTER = getAddress("0xCc18d53460a1f4A70024751beF1CD3E0686418Fc");
 const BUYER_ACCOUNT = getAddress("0x9b81C99D1dFB84b5f6aA501008E41792884749A9");
 const BLOX_OWNER = getAddress("0x8b0293ff57b424A117825aCF1538C59b79dA116d");
 const USDC = getAddress("0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238");

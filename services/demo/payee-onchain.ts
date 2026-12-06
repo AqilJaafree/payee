@@ -17,7 +17,7 @@ import type { PaymentRequirements } from "../../packages/fetch/src/index.ts";
  * never reads `extra`. The router enforces the same rule on chain.
  */
 export const SCHEME = "payee-onchain";
-export const ROUTER = getAddress(process.env.PAYEE_ROUTER ?? "0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A");
+export const ROUTER = getAddress(process.env.PAYEE_ROUTER ?? "0xCc18d53460a1f4A70024751beF1CD3E0686418Fc");
 
 const paidAbi = parseAbi([
   "event Paid(address indexed payer, bytes32 indexed requestId, string host, address indexed vault, address token, uint256 amount, bool held)",
