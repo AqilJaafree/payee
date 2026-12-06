@@ -540,6 +540,10 @@ h1 > span { color: var(--cyan); }
 .app-pill.is-warn { color: #e8b04a; border-color: color-mix(in srgb, #e8b04a 50%, transparent); }
 .app-held { display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .app-held:last-child { border-bottom: 0; }
+.app-rules td, .app-runs td { white-space: normal; vertical-align: top; }
+.app-rules code { font-size: 11px; overflow-wrap: anywhere; }
+.app-rule-grant { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 2px 0; }
+.app-rule-grant b { font: 600 11px var(--mono); letter-spacing: 0.06em; }
 .app-held > div:first-child { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .app-held p { margin: 0; }
 

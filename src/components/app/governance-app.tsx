@@ -7,9 +7,10 @@ import { BaseError, ContractFunctionRevertedError, encodeFunctionData, formatUni
 import { addressUrl, chain, publicClient } from "@/lib/wallet/chain";
 import { buyerAccount, treasuryAccount } from "@/lib/vault/config";
 import { useVaultSigner, type VaultSigner } from "@/lib/vault/signer";
-import { PENDING, TX_STATUS, accountAbi, governanceRecords, governedAccount, type GovRecord, type Governed } from "@/lib/blox/governance";
+import { ACTION_TEXT, PENDING, TX_STATUS, accountAbi, accountRules, governanceRecords, governedAccount, type GovRecord, type Governed, type Rule } from "@/lib/blox/governance";
+import { proofRuns, verdictIntact, type ProofRun } from "@/lib/blox/runs";
 import { useListControls } from "./list-controls";
-import { AddressLink, Empty, Panel, Stat, StatusLine, formatWait, short, type Status } from "./ui";
+import { AddressLink, Empty, Panel, Stat, StatusLine, TxLink, formatWait, short, type Status } from "./ui";
 
 /** BLX-7: the time-locked actions on Payee's two Bloxchain Accounts, with the owner's Approve / Cancel. */
 const ACCOUNTS: { label: string; role: string; address: Address | undefined }[] = [
@@ -79,6 +80,7 @@ export function GovernanceApp() {
       </div>
 
       <div className="app-grid app-grid-2">
+        <ProofRunsPanel />
         {ACCOUNTS.map((a, i) => {
           const d = data?.[i];
           if (!a.address) return null;
@@ -117,6 +119,7 @@ function AccountPanels({ label, role, address, loaded, now, wallet, onDone }: { 
           </ul>
         )}
       </Panel>
+      <RulesPanel label={label} g={g} />
       <Panel title={`${label} history`} tag={String(history.length)} className="app-wide">
         <HistoryTable history={history} />
         {addressUrl(g.account) && (
@@ -249,5 +252,200 @@ function HistoryTable({ history }: { history: GovRecord[] }) {
       </div>
       {pager}
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rules: what each role may do, and on which contract (read live from the Account)
+
+function RulesPanel({ label, g }: { label: string; g: Governed }) {
+  const [rules, setRules] = useState<Rule[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    accountRules(g)
+      .then((r) => live && setRules(r))
+      .catch((e) => live && setError(e instanceof Error ? e.message.split("\n")[0] : String(e)));
+    return () => {
+      live = false;
+    };
+    // The rules change only through the owner's batches: read them once per Account.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [g.account]);
+  return (
+    <Panel title={`${label} rules`} tag={rules ? `${rules.length} FUNCTIONS` : "…"} className="app-wide">
+      <p className="app-fine">
+        Read from the Account just now. A call runs only if its function is registered, the caller&rsquo;s role holds the action, and the
+        contract it targets is on that function&rsquo;s list. Bloxchain&rsquo;s own administration functions are left out.
+      </p>
+      {error ? (
+        <p className="app-status is-error">Couldn&rsquo;t read the rules: {error}</p>
+      ) : !rules ? (
+        <p className="app-fine">Reading the rules…</p>
+      ) : (
+        <RulesTable rules={rules} />
+      )}
+    </Panel>
+  );
+}
+
+const blocked = (r: Rule) => r.targets.length === 0;
+
+function RulesTable({ rules }: { rules: Rule[] }) {
+  const { visible, controls, pager } = useListControls(rules, {
+    text: (r) => `${r.label} ${r.signature} ${r.targets.join(" ")} ${r.grants.map((x) => `${x.role} ${x.actions.map((a) => ACTION_TEXT[a]).join(" ")}`).join(" ")}`,
+    filters: [
+      { label: "Payee functions", test: (r) => !r.builtIn },
+      { label: "Built in", test: (r) => r.builtIn },
+      { label: "Callable", test: (r) => !blocked(r) },
+      { label: "Blocked", test: blocked },
+      { label: "Held path", test: (r) => r.grants.some((x) => x.actions.includes(0)) },
+    ],
+    sorts: [
+      { label: "Function", compare: (a, b) => a.label.localeCompare(b.label) },
+      { label: "Blocked first", compare: (a, b) => Number(blocked(b)) - Number(blocked(a)) || a.label.localeCompare(b.label) },
+      { label: "Most roles", compare: (a, b) => b.grants.length - a.grants.length || a.label.localeCompare(b.label) },
+    ],
+  });
+  return (
+    <>
+      {controls}
+      <div className="app-table-wrap">
+        <table className="app-table app-rules">
+          <thead>
+            <tr><th>Function</th><th>Allowed on</th><th>Who may do what</th></tr>
+          </thead>
+          <tbody>
+            {visible.map((r) => (
+              <tr key={r.selector}>
+                <td>
+                  <b>{r.label}</b>
+                  <br />
+                  <code className="app-fine">{r.signature}</code>
+                  {r.builtIn && <span className="app-fine"> · built in</span>}
+                </td>
+                <td>
+                  {blocked(r) ? (
+                    <span className="app-pill is-warn" title="The guard allows this function on no contract, so no role can call it.">NO CONTRACT: BLOCKED</span>
+                  ) : (
+                    r.targets.map((t) => <div key={t}><AddressLink address={t} /></div>)
+                  )}
+                </td>
+                <td>
+                  {r.grants.length === 0 ? (
+                    <span className="app-fine">no role</span>
+                  ) : (
+                    r.grants.map((x) => (
+                      <div key={x.role} className="app-rule-grant">
+                        <b>{x.role}</b>
+                        {x.wallets.map((w) => <AddressLink key={w} address={w} />)}
+                        <span className="app-fine">{x.actions.map((a) => ACTION_TEXT[a]).join(" · ")}</span>
+                      </div>
+                    ))
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {pager}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Proof runs: the recorded Sepolia flows, re-read on chain
+
+type Onchain = { block: bigint; ok: boolean } | null;
+const RUNS = proofRuns();
+const kindOf = (r: ProofRun) => (/^R|^H2/.test(r.id) ? "Refused" : /^H|^S1/.test(r.id) ? "Held" : "Allowed");
+
+function ProofRunsPanel() {
+  const [chainState, setChainState] = useState<Record<string, Onchain>>({});
+  useEffect(() => {
+    let live = true;
+    Promise.all(
+      RUNS.map((r) =>
+        publicClient
+          .getTransactionReceipt({ hash: r.tx })
+          .then((rc) => [r.tx, { block: rc.blockNumber, ok: rc.status === "success" }] as const)
+          .catch(() => [r.tx, null] as const),
+      ),
+    ).then((rows) => live && setChainState(Object.fromEntries(rows)));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const passed = RUNS.filter((r) => r.ok).length;
+  const { visible, controls, pager } = useListControls(RUNS, {
+    text: (r) => `${r.id} ${r.title} ${r.expected} ${r.got} ${r.account} ${kindOf(r)} ${r.tx}`,
+    filters: [
+      { label: "Buyer", test: (r) => r.account === "buyer" },
+      { label: "Treasury", test: (r) => r.account === "treasury" },
+      { label: "Allowed", test: (r) => kindOf(r) === "Allowed" },
+      { label: "Refused", test: (r) => kindOf(r) === "Refused" },
+      { label: "Held", test: (r) => kindOf(r) === "Held" },
+      { label: "With verdict", test: (r) => !!r.verdict },
+    ],
+    sorts: [
+      { label: "Flow", compare: (a, b) => RUNS.indexOf(a) - RUNS.indexOf(b) },
+      { label: "Kind", compare: (a, b) => kindOf(a).localeCompare(kindOf(b)) || RUNS.indexOf(a) - RUNS.indexOf(b) },
+      { label: "Account", compare: (a, b) => a.account.localeCompare(b.account) || RUNS.indexOf(a) - RUNS.indexOf(b) },
+    ],
+  });
+  return (
+    <Panel title="Proof runs" tag={`${passed} OF ${RUNS.length} AS EXPECTED`} className="app-wide">
+      <p className="app-fine">
+        Recorded on {chain.name} by <code>npm run blox:flows</code> and <code>npm run blox:treasury</code>. Each transaction is read
+        back from the chain here, and each verdict&rsquo;s id is recomputed from its contents.
+      </p>
+      {controls}
+      <div className="app-table-wrap">
+        <table className="app-table app-runs">
+          <thead>
+            <tr><th>Flow</th><th>What was tried</th><th>Expected</th><th>Recorded</th><th>On chain</th><th>Verdict</th></tr>
+          </thead>
+          <tbody>
+            {visible.map((r) => {
+              const c = chainState[r.tx];
+              return (
+                <tr key={r.id}>
+                  <td>
+                    <b>{r.id}</b>
+                    <br />
+                    <span className="app-fine">{r.account} · {kindOf(r).toLowerCase()}</span>
+                  </td>
+                  <td>{r.title}</td>
+                  <td className="app-fine">{r.expected}</td>
+                  <td className="app-ev-detail">
+                    <span className={`app-pill ${r.ok ? "is-ok" : "is-warn"}`}>{r.ok ? "AS EXPECTED" : "UNEXPECTED"}</span> {r.got}
+                    {r.moved && <><br />{r.moved}</>}
+                  </td>
+                  <td>
+                    <TxLink hash={r.tx} />
+                    <br />
+                    <span className="app-fine">{c === undefined ? "reading…" : c === null ? "not found" : `block ${c.block}${c.ok ? "" : " · reverted"}`}</span>
+                    {r.more?.map((m) => (
+                      <div key={m.tx} className="app-fine">{m.label}: <TxLink hash={m.tx} /></div>
+                    ))}
+                  </td>
+                  <td>
+                    {r.verdict ? (
+                      <span className={`app-pill ${verdictIntact(r.verdict) ? "is-ok" : "is-warn"}`} title={r.verdict.id}>
+                        {r.verdict.reason ?? r.verdict.result} · {verdictIntact(r.verdict) ? "ID OK" : "EDITED"}
+                      </span>
+                    ) : (
+                      <span className="app-fine">—</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {pager}
+    </Panel>
   );
 }
