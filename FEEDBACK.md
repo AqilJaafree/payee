@@ -12,7 +12,7 @@ Payee makes sure an x402 payment for a host goes only to that host's vault. For 
 | BasicFactory | `0xd0b7fb73518a6f02a06213c909ecb9f410c48da8` |
 | Buyer Account | `0x9b81C99D1dFB84b5f6aA501008E41792884749A9` (index 0 of the owner's deterministic mints, 1-day time-lock) |
 | Treasury Account | `0xEeFAB2566cDB13197CEe069Cb2EC9fCA9a75066c` (seller side; operator, owner, shared broadcaster) |
-| PayeeRouter | `0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A` (Sourcify exact match) |
+| PayeeRouter | `0xCc18d53460a1f4A70024751beF1CD3E0686418Fc` (v2, Sourcify exact match; v1 `0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A` retired) |
 
 Every transaction is listed in [services/blox/runs/sepolia.json](services/blox/runs/sepolia.json). `npm run blox:addresses` confirms there is code at each official address.
 
@@ -32,7 +32,7 @@ Every transaction is listed in [services/blox/runs/sepolia.json](services/blox/r
 
 1. **Guards check only (target, selector).** A whitelisted `transfer` can go to any recipient for any amount. So we never whitelist `transfer` or `transferFrom`. The account allowlists a small router instead (MIT, no owner, holds nothing): `PayeeRouter.payHost` pays only `PayeeFactory.addressOf(host)` and caps each call at a routine limit the account sets for itself. **Suggestion:** per-selector recipient allowlists, or a calldata-predicate hook (a view contract the guard calls with the calldata), so integrators don't each need a router.
 2. **The Account can't pay with x402 `exact`.** That scheme needs an EIP-3009 `transferWithAuthorization` signature from the payer, and a `BasicAccount` has no ERC-1271 path a role could sign through. We added a `payee-onchain` scheme: the agent calls the router, and the seller's facilitator verifies the router's `Paid` event. **Suggestion:** a role-scoped ERC-1271 `isValidSignature`, limited to typed data for whitelisted tokens and recipients.
-3. **The 1-day minimum time-lock.** We couldn't wait out a 1-day lock before our deadline, so the starting allowance and routine limit were set once by an owner-signed meta-transaction. We then removed that grant, and from then on both can change only through the time-locked path (one raise is pending). A shorter minimum on testnets, or a documented "bootstrap then lock" pattern, would help demos.
+3. **The 1-day minimum time-lock.** We couldn't wait out a 1-day lock before our deadline, so the starting allowance and routine limit were set once by an owner-signed meta-transaction. We then removed that grant, and from then on both can change only through the time-locked path (one raise is pending). A shorter minimum on testnets, or a documented "bootstrap then lock" pattern, would help demos. Moving the Account to a new router meant doing it again: a new router starts with no allowance and no limit, and the only way to set them that day was to grant the owner's one-time meta-transaction again, then remove it. **Suggestion:** a documented way to move an Account's allowlisted target to a new contract version (for example, carrying over a time-locked setting), so an upgrade doesn't need the bootstrap path.
 
 ## Answers to our open questions
 
@@ -69,7 +69,7 @@ Every transaction is listed in [services/blox/runs/sepolia.json](services/blox/r
 | What | Where |
 |---|---|
 | Account setup | [services/scripts/blox-setup.ts](services/scripts/blox-setup.ts) |
-| Flows A1, R1–R4, H1–H3 | [services/scripts/blox-flows.ts](services/scripts/blox-flows.ts) |
+| Flows A1, R1–R5, H1–H3 | [services/scripts/blox-flows.ts](services/scripts/blox-flows.ts) |
 | Shared helpers | [services/blox/account.ts](services/blox/account.ts) |
 | Agent and broadcaster | [services/demo/agent-blox.ts](services/demo/agent-blox.ts), [services/demo/broadcaster.ts](services/demo/broadcaster.ts) |
 | The `payee-onchain` scheme | [services/demo/payee-onchain.ts](services/demo/payee-onchain.ts) |

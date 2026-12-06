@@ -259,9 +259,10 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.2-bloxchain, which extends v1.1) asks 
 - [x] RTR-3 `setRoutineLimit(token, limit)` keyed by `msg.sender`
 - [x] RTR-4 Single-use `requestId` per payer (`RequestReplayed`)
 - [x] RTR-5 No funds held, no owner/admin/proxy/pause; MIT
+- [x] RTR-6 (added Dec 6) `payHost` needs a claimed host (`PayeeFactory.ownerOf(host) != 0`), else `HostUnclaimed`; `payHostHeld` doesn't, so an unclaimed host is paid only after the owner reviews it (4 Foundry tests; R5 on Sepolia)
 - [x] RTR-7 Foundry tests: honest, mismatch, over limit, held, replay, insufficient allowance, token returning `false`; fork test with a real `BasicAccount` clone (12 tests in contracts/test/PayeeRouter.t.sol; the real-BasicAccount run is the fork and Sepolia rehearsal of services/scripts/blox-flows.ts, not a Foundry fork test)
 - [x] RTR-8 `…Hash(bytes32)` variants if QB3 says `string` schemas aren't supported (not needed: QB3 says `string` schemas work)
-- [x] `contracts/script/DeployRouter.s.sol`; deploy and verify on Sepolia; address in README (B3) (0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A, Sourcify exact_match; deploy tx 0x1b538b7e…5c56)
+- [x] `contracts/script/DeployRouter.s.sol`; deploy and verify on Sepolia; address in README (B3) (v2 0xCc18d53460a1f4A70024751beF1CD3E0686418Fc, Sourcify exact_match, deploy tx 0x9e77e96e…70a1; v1 0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A, deploy tx 0x1b538b7e…5c56, retired: off the Account's lists, allowance 0)
 
 ### 9.3 Buyer Account [M]
 
@@ -312,7 +313,7 @@ Everything [docs/PRD.md](docs/PRD.md) (v1.2-bloxchain, which extends v1.1) asks 
 - [x] B3. `PayeeRouter` deployed, verified, tests pass
 - [x] B4. A1, R1, R2, R3, H1 on Sepolia with links; no USDC moves in rejections (all in services/blox/runs/sepolia.json)
 - [x] B5. [S] Treasury owns a claimed vault; S1 on hold (acceptance B5 PASS)
-- [x] B6. [S] H2, H3, R4 on Sepolia
+- [x] B6. [S] H2, H3, R4 on Sepolia (and R5, the claimed-host rule; all re-run on router v2)
 - [x] B7. Verdicts for R2 and R3 recompute to their `id` (both recompute)
 - [ ] B8. `FEEDBACK.md`, form, write-up note (FEEDBACK.md written; the form and the write-up note are yours to send)
 - [ ] B9. 2–4 minute video with A1, R1, R2 and a held action
