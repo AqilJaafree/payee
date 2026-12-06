@@ -13,6 +13,8 @@
  *   H2  owner approves H1 before the time-lock ends → BeforeReleaseTime
  *   H3  agent requests payHostHeld to an unclaimed host; owner reads its status and cancels → CANCELLED
  *   R4  agent signs setRoutineLimit → the account refuses (no permission)
+ *   R5  agent signs a routine payHost to a host nobody has claimed → router reverts HostUnclaimed (inner FAILED);
+ *       the same payment can still go on the held path for the owner (H3)
  *
  * Refusals are force-sent (no pre-flight simulation, explicit gas) so each one is a transaction on Etherscan.
  * R2 and R3 also write a payee-verdict/2 file whose `chain` step points at the inner outcome (BLX-9, B7).
@@ -192,6 +194,14 @@ const FLOWS: Record<string, (a: Address) => Promise<void>> = {
     const ok = v.status === "FAILED" && v.text.includes("OverRoutineLimit") && moved === 0n;
     const verdict = ok ? await writeVerdict("R3", HONEST, vault, vault, "AMOUNT_OVER_LIMIT", r, v.text) : undefined;
     record({ flow: "R3", ok, expected: "FAILED OverRoutineLimit", got: v.text, tx: r.transactionHash, link: B.tx(r.transactionHash), moved: `vault +${usdc(moved)}`, verdict });
+  },
+  async R5(a) {
+    const vault = await vaultOf(UNCLAIMED);
+    const r = await B.metaExecute(a, AGENT, B.ROUTER, B.SEL.payHost, B.OP.payHost, payArgs("payHost", UNCLAIMED, vault, ROUTINE, requestId("R5")));
+    const v = verdictOf(a, r);
+    const moved = await gained(vault, r);
+    const ok = v.status === "FAILED" && v.text.includes("HostUnclaimed") && moved === 0n;
+    record({ flow: "R5", ok, expected: "FAILED HostUnclaimed", got: v.text, tx: r.transactionHash, link: B.tx(r.transactionHash), moved: `vault of ${UNCLAIMED} +${usdc(moved)}` });
   },
   async H1(a) {
     const vault = await vaultOf(HONEST);

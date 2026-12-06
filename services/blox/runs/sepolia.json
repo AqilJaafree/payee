@@ -1,6 +1,6 @@
 {
   "account": "0x9b81C99D1dFB84b5f6aA501008E41792884749A9",
-  "router": "0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A",
+  "router": "0xCc18d53460a1f4A70024751beF1CD3E0686418Fc",
   "chain": "eip155:11155111",
   "flows": {
     "A1": {
@@ -8,84 +8,94 @@
       "ok": true,
       "expected": "COMPLETED",
       "got": "COMPLETED",
-      "tx": "0x5688fa2af0045ca7fc077b6727b73b028613b68ae0949b612d950351793a2daf",
-      "link": "https://sepolia.etherscan.io/tx/0x5688fa2af0045ca7fc077b6727b73b028613b68ae0949b612d950351793a2daf",
+      "tx": "0xdc59399791e1c37b1108bfe17efbecb45f8e8a5eafafad59b9d179b1c34995ca",
+      "link": "https://sepolia.etherscan.io/tx/0xdc59399791e1c37b1108bfe17efbecb45f8e8a5eafafad59b9d179b1c34995ca",
       "moved": "vault 0x13144bAa6a3631B75568564948549d3bD1Da8c0c +0.01 USDC",
-      "at": "2026-12-06T03:41:04.810Z"
+      "at": "2026-12-06T07:38:17.087Z"
     },
     "R1": {
       "flow": "R1",
       "ok": true,
       "expected": "refused, no USDC moved",
       "got": "NoPermission(0xeEAE91811833704873026E9318e96bE5AE709668)",
-      "tx": "0x6bbe72d02130f234e03e7d1fb6e181eb6f7f8dbec36c70f2fdd70a8f3ba4cee2",
-      "link": "https://sepolia.etherscan.io/tx/0x6bbe72d02130f234e03e7d1fb6e181eb6f7f8dbec36c70f2fdd70a8f3ba4cee2",
+      "tx": "0xf8c3824f7f25b1553fc3d92a43cb11ca5fffa50739393efe7208e17bebd4ccb0",
+      "link": "https://sepolia.etherscan.io/tx/0xf8c3824f7f25b1553fc3d92a43cb11ca5fffa50739393efe7208e17bebd4ccb0",
       "moved": "attacker +0 USDC",
-      "at": "2026-12-06T03:40:27.616Z"
+      "at": "2026-12-06T07:38:17.090Z"
     },
     "R2": {
       "flow": "R2",
       "ok": true,
       "expected": "FAILED PayToMismatch",
       "got": "FAILED PayToMismatch(nizarsyahmi37.com, 0x13144bAa6a3631B75568564948549d3bD1Da8c0c, 0xA133E3796d396998b104d36Ba05d1E06f45e3072)",
-      "tx": "0xfcb545236e5876de4004892cca0251d78818d6df60ccc7d95f2c493cd8c7a251",
-      "link": "https://sepolia.etherscan.io/tx/0xfcb545236e5876de4004892cca0251d78818d6df60ccc7d95f2c493cd8c7a251",
+      "tx": "0x8d0553c31af0dce4211f433a26dd7825da7814443ffc9a999b0893b097ec78a2",
+      "link": "https://sepolia.etherscan.io/tx/0x8d0553c31af0dce4211f433a26dd7825da7814443ffc9a999b0893b097ec78a2",
       "moved": "attacker +0 USDC",
-      "verdict": "0x271ed1a86ec16ccc8276f199099d2e77bfdfb4d6ba19606a4ab2114cd35fa572",
-      "at": "2026-12-06T03:40:27.616Z"
+      "verdict": "0x17534d2d8bc5e74c1a4e2c964cd2e3c8fdac04b0bc41a07fab4388837b465621",
+      "at": "2026-12-06T07:38:17.090Z"
     },
     "R3": {
       "flow": "R3",
       "ok": true,
       "expected": "FAILED OverRoutineLimit",
       "got": "FAILED OverRoutineLimit(1500000, 1000000)",
-      "tx": "0x8c95fc6dc615668bab7e2b1f5f580b265c966afe4b463344ffabfc00f3fb69f8",
-      "link": "https://sepolia.etherscan.io/tx/0x8c95fc6dc615668bab7e2b1f5f580b265c966afe4b463344ffabfc00f3fb69f8",
+      "tx": "0xe05dafd67dd268e650d3e81ef0cda1125948ca0dc39dda7de8b1e4dc5142007f",
+      "link": "https://sepolia.etherscan.io/tx/0xe05dafd67dd268e650d3e81ef0cda1125948ca0dc39dda7de8b1e4dc5142007f",
       "moved": "vault +0 USDC",
-      "verdict": "0xc960fc194d561ecbee57eaa82bf07669765d4eb7b01d62dd538d0c7db53b1d16",
-      "at": "2026-12-06T03:40:27.616Z"
+      "verdict": "0x90818c112bb1d820ab2349bd511f38662e91edac02daaf688e59d73430d47cd4",
+      "at": "2026-12-06T07:38:40.137Z"
     },
     "H1": {
       "flow": "H1",
       "ok": true,
       "expected": "PENDING",
       "got": "status 1 (PENDING)",
-      "tx": "0x30e3d82233996dbadc7405fe45eaa35964050bb7775eef217062946c1f5751fe",
-      "link": "https://sepolia.etherscan.io/tx/0x30e3d82233996dbadc7405fe45eaa35964050bb7775eef217062946c1f5751fe",
-      "txId": "11",
-      "note": "releases 2026-12-07T03:39:36.000Z",
-      "at": "2026-12-06T03:40:27.616Z"
+      "tx": "0xbe7cfe830d991c14d53897b66aeb4ad9c2d98bbc973f3e0a3c2b8fffe6759700",
+      "link": "https://sepolia.etherscan.io/tx/0xbe7cfe830d991c14d53897b66aeb4ad9c2d98bbc973f3e0a3c2b8fffe6759700",
+      "txId": "27",
+      "note": "releases 2026-12-07T07:37:00.000Z",
+      "at": "2026-12-06T07:38:17.090Z"
     },
     "H2": {
       "flow": "H2",
       "ok": true,
       "expected": "BeforeReleaseTime",
-      "got": "BeforeReleaseTime(1796614776, 1796528376)",
-      "tx": "0xe1d1fe8cb23e4931228feb21d4364288b4c05e7659a8e960544eb3e437756588",
-      "link": "https://sepolia.etherscan.io/tx/0xe1d1fe8cb23e4931228feb21d4364288b4c05e7659a8e960544eb3e437756588",
-      "txId": "11",
-      "at": "2026-12-06T03:40:27.616Z"
+      "got": "BeforeReleaseTime(1796629020, 1796542620)",
+      "tx": "0x1ec8fd449eafdc3f3ea9356864d3dcbe432e62b42d9bffbc6fcd6527e26760a2",
+      "link": "https://sepolia.etherscan.io/tx/0x1ec8fd449eafdc3f3ea9356864d3dcbe432e62b42d9bffbc6fcd6527e26760a2",
+      "txId": "27",
+      "at": "2026-12-06T07:38:17.090Z"
     },
     "H3": {
       "flow": "H3",
       "ok": true,
       "expected": "CANCELLED",
       "got": "status 4",
-      "tx": "0xa269ed3f180fe910e29d45bde0dd1f55fce1129fa8a76e36d7da3930a7d4afbd",
-      "link": "https://sepolia.etherscan.io/tx/0xa269ed3f180fe910e29d45bde0dd1f55fce1129fa8a76e36d7da3930a7d4afbd",
-      "txId": "12",
-      "note": "fresh.nizarsyahmi37.com is unclaimed; request https://sepolia.etherscan.io/tx/0x3e2bf214abe10b4a8d7d59a0adbfe319e4d61d8c53cd231545960ef45ec2cf3e",
-      "at": "2026-12-06T03:40:27.616Z"
+      "tx": "0xb1e73cf217c0242c0cdca6dcd85c4c077a3b3e79c58aff053435b7d23d3dadee",
+      "link": "https://sepolia.etherscan.io/tx/0xb1e73cf217c0242c0cdca6dcd85c4c077a3b3e79c58aff053435b7d23d3dadee",
+      "txId": "31",
+      "note": "fresh.nizarsyahmi37.com is unclaimed; request https://sepolia.etherscan.io/tx/0xb59d0a0e555ab3be20d8b5fc62c8f146d474a6c673c8b9fe6e2355186e519a8a",
+      "at": "2026-12-06T07:39:28.596Z"
     },
     "R4": {
       "flow": "R4",
       "ok": true,
       "expected": "NoPermission, limit unchanged",
       "got": "NoPermission(0xeEAE91811833704873026E9318e96bE5AE709668)",
-      "tx": "0xb98b86b217e46ce9d6a0583ac7ae182b1c1935aeea91712f74642d3f406455df",
-      "link": "https://sepolia.etherscan.io/tx/0xb98b86b217e46ce9d6a0583ac7ae182b1c1935aeea91712f74642d3f406455df",
+      "tx": "0x4429fed080bc7cb8ac6bc0d4339c5d5ff40315150d668555bddcbb88d05e2260",
+      "link": "https://sepolia.etherscan.io/tx/0x4429fed080bc7cb8ac6bc0d4339c5d5ff40315150d668555bddcbb88d05e2260",
       "moved": "limit 1 USDC",
-      "at": "2026-12-06T03:40:27.616Z"
+      "at": "2026-12-06T07:38:17.090Z"
+    },
+    "R5": {
+      "flow": "R5",
+      "ok": true,
+      "expected": "FAILED HostUnclaimed",
+      "got": "FAILED HostUnclaimed(fresh.nizarsyahmi37.com)",
+      "tx": "0xa81a3dcb8b3e2f075a2c0093790348760f935de24e4dbd679305d459bc771157",
+      "link": "https://sepolia.etherscan.io/tx/0xa81a3dcb8b3e2f075a2c0093790348760f935de24e4dbd679305d459bc771157",
+      "moved": "vault of fresh.nizarsyahmi37.com +0 USDC",
+      "at": "2026-12-06T07:39:02.408Z"
     }
   }
 }
