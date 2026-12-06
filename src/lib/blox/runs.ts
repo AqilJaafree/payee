@@ -3,8 +3,8 @@ import type { Hex } from "viem";
 import { verifyVerdictId, type Verdict } from "@payee/verify";
 import buyerRuns from "../../../services/blox/runs/sepolia.json";
 import treasuryRuns from "../../../services/blox/runs/treasury-sepolia.json";
-import verdictR2 from "../../../services/blox/runs/verdicts/0x271ed1a86ec16ccc8276f199099d2e77bfdfb4d6ba19606a4ab2114cd35fa572.json";
-import verdictR3 from "../../../services/blox/runs/verdicts/0xc960fc194d561ecbee57eaa82bf07669765d4eb7b01d62dd538d0c7db53b1d16.json";
+import verdictR2 from "../../../services/blox/runs/verdicts/0x17534d2d8bc5e74c1a4e2c964cd2e3c8fdac04b0bc41a07fab4388837b465621.json";
+import verdictR3 from "../../../services/blox/runs/verdicts/0x90818c112bb1d820ab2349bd511f38662e91edac02daaf688e59d73430d47cd4.json";
 
 /**
  * [Bloxchain] The recorded Sepolia runs (services/blox/runs), as the proof-runs panel shows them. The files are
@@ -33,11 +33,12 @@ const DESCRIBE: Record<string, { title: string; expected: string }> = {
   R2: { title: "Hijacked seller, Payee's check skipped", expected: "The router refuses: payTo isn't the host's vault" },
   R3: { title: "A payment above the routine limit", expected: "The router refuses: over the limit" },
   R4: { title: "The agent tries to raise its own limit", expected: "The Account refuses: the agent holds no such permission" },
+  R5: { title: "A routine payment to a domain nobody has claimed", expected: "The router refuses: no owner has proven the domain, so it must go on the held path" },
   H1: { title: "A large payment on the held path", expected: "Held for the owner for 1 day" },
   H2: { title: "The owner approves before the lock ends", expected: "Refused: BeforeReleaseTime" },
   H3: { title: "A held payment to an unclaimed host", expected: "The owner reads its Payee status and cancels" },
 };
-const ORDER = ["A1", "R1", "R2", "R3", "R4", "H1", "H2", "H3"];
+const ORDER = ["A1", "R1", "R2", "R3", "R4", "R5", "H1", "H2", "H3"];
 const VERDICTS: Record<string, Verdict> = {
   [verdictR2.id]: verdictR2 as unknown as Verdict,
   [verdictR3.id]: verdictR3 as unknown as Verdict,

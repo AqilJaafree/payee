@@ -17,7 +17,9 @@ export const payeeNames = (process.env.NEXT_PUBLIC_PAYEE_NAMES || undefined) as 
  * never listed here: scripts read them from @bloxchain/contracts' official-deployed-addresses.json.
  */
 export const payeeRouter = (process.env.NEXT_PUBLIC_PAYEE_ROUTER ||
-  (chain.id === 11155111 ? "0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A" : undefined)) as Address | undefined;
+  (chain.id === 11155111 ? "0xCc18d53460a1f4A70024751beF1CD3E0686418Fc" : undefined)) as Address | undefined;
+/** Earlier PayeeRouter deployments, still read for past payments (v1: no claimed-host rule). */
+export const legacyRouters = (chain.id === 11155111 ? ["0x795d546FbCA147a5271bD08c8Bc6E51b2B48850A"] : []) as Address[];
 export const buyerAccount = (process.env.NEXT_PUBLIC_BLOX_BUYER_ACCOUNT ||
   (chain.id === 11155111 ? "0x9b81C99D1dFB84b5f6aA501008E41792884749A9" : undefined)) as Address | undefined;
 /** [Bloxchain] The seller treasury Account (TRS-1), owner of treasury.nizarsyahmi37.com's vault. */

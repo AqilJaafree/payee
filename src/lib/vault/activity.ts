@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { parseAbiItem, type Address, type Hex } from "viem";
 import { chain, publicClient, usdcAddress } from "@/lib/wallet/chain";
-import { hostHash, payeeRouter, vaultFactory } from "./config";
+import { hostHash, legacyRouters, payeeRouter, vaultFactory } from "./config";
 
 /**
  * Everything that happened to one host's vault, newest first: claims on the factory, the vault's own events,
@@ -69,7 +69,7 @@ export async function vaultActivity(host: string, vault: Address): Promise<Vault
     publicClient.getLogs({ address: vault, events: vaultEvents, fromBlock }),
     usdc ? publicClient.getLogs({ address: usdc, event: transfer, args: { to: vault }, fromBlock }) : [],
     usdc ? publicClient.getLogs({ address: usdc, event: transfer, args: { from: vault }, fromBlock }) : [],
-    payeeRouter ? publicClient.getLogs({ address: payeeRouter, event: paid, args: { vault }, fromBlock }) : [],
+    payeeRouter ? publicClient.getLogs({ address: [payeeRouter, ...legacyRouters], event: paid, args: { vault }, fromBlock }) : [],
   ])) as unknown as Log[][];
 
   const out: VaultActivity[] = [];
