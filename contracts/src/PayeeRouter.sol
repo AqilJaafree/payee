@@ -7,6 +7,7 @@ import {SafeTransferLib} from "solady/utils/SafeTransferLib.sol";
 interface IPayeeAddressOf {
     function addressOf(string calldata host) external view returns (address);
     function isValidHost(string calldata host) external view returns (bool);
+    function ownerOf(bytes32 hostHash) external view returns (address);
 }
 
 /// @title PayeeRouter
@@ -16,6 +17,10 @@ interface IPayeeAddressOf {
 /// nobody else. The account's allowance to the router is its total budget; `routineLimit` caps each
 /// `payHost`; larger payments go through `payHostHeld`, which the account allows only on its time-locked
 /// path.
+/// A routine payment also needs the host to have an owner: someone proved control of its DNS (DNSSEC) and claimed
+/// it. A host nobody has claimed can still be paid (its vault keeps the money until a claim), but only through
+/// `payHostHeld`, after the account's owner reviews it. So an agent can pay real, claimed businesses on its
+/// own, in small amounts, and nothing else.
 /// No owner, no admin, no proxy, no pause; holds no funds. State is per-payer limits and used request ids.
 contract PayeeRouter {
     IPayeeAddressOf public immutable factory;
@@ -41,24 +46,30 @@ contract PayeeRouter {
     error RequestReplayed(bytes32 requestId);
     error ZeroAmount();
     error InvalidHost(string host);
+    error HostUnclaimed(string host);
 
     constructor(IPayeeAddressOf factory_) {
         factory = factory_;
     }
 
-    /// @notice RTR-1. Routine payment: `payTo` must be the host's vault and `amount` within the caller's
-    /// routine limit for `token`. Pulls `amount` from the caller with `transferFrom`.
+    /// @notice RTR-1. Routine payment: `payTo` must be the host's vault, the host must have an owner (claimed
+    /// through DNSSEC), and `amount` must be within the caller's routine limit for `token`. Pulls `amount` from
+    /// the caller with `transferFrom`.
     function payHost(string calldata host, address payTo, address token, uint256 amount, bytes32 requestId)
         external
         returns (address vault)
     {
         uint256 limit = routineLimit[msg.sender][token];
         if (amount > limit) revert OverRoutineLimit(amount, limit);
+        // A malformed host is left to _pay, which reports InvalidHost.
+        if (factory.isValidHost(host) && factory.ownerOf(keccak256(bytes(host))) == address(0)) {
+            revert HostUnclaimed(host);
+        }
         vault = _pay(host, payTo, token, amount, requestId, false);
     }
 
-    /// @notice RTR-2. Same rule with no routine limit, for payments a human reviewed: the account allows it
-    /// only on its time-locked path, so it runs after the owner approves.
+    /// @notice RTR-2. Same rule with no routine limit and no claim needed, for payments a human reviewed: the
+    /// account allows it only on its time-locked path, so it runs after the owner approves.
     function payHostHeld(
         string calldata host,
         address payTo,

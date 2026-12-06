@@ -44,11 +44,52 @@ contract PayeeRouterTest is Test {
         router = new PayeeRouter(IPayeeAddressOf(address(factory)));
         usdc = new MockERC20("USDC", "USDC", 6);
         vault = factory.addressOf(HOST);
+        _claimed(HOST, makeAddr("seller"));
         usdc.mint(payer, 100e6);
         vm.startPrank(payer);
         usdc.approve(address(router), 50e6);
         router.setRoutineLimit(address(usdc), 1e6);
         vm.stopPrank();
+    }
+
+    /// Marks `host` as owned in the factory (a DNSSEC claim is covered by the factory's own tests).
+    function _claimed(string memory host, address owner) internal {
+        vm.mockCall(
+            address(factory),
+            abi.encodeCall(PayeeFactory.ownerOf, (keccak256(bytes(host)))),
+            abi.encode(owner)
+        );
+    }
+
+    function test_RTR6_routinePaymentNeedsAClaimedHost() public {
+        string memory fresh = "fresh.weather.xyz";
+        address freshVault = factory.addressOf(fresh);
+        vm.prank(payer);
+        vm.expectRevert(abi.encodeWithSelector(PayeeRouter.HostUnclaimed.selector, fresh));
+        router.payHost(fresh, freshVault, address(usdc), 0.01e6, "u1");
+        assertEq(usdc.balanceOf(freshVault), 0);
+    }
+
+    function test_RTR6_unclaimedHostCanBePaidOnTheHeldPath() public {
+        string memory fresh = "fresh.weather.xyz";
+        address freshVault = factory.addressOf(fresh);
+        vm.prank(payer);
+        assertEq(router.payHostHeld(fresh, freshVault, address(usdc), 2e6, "u1"), freshVault);
+        assertEq(usdc.balanceOf(freshVault), 2e6);
+    }
+
+    function test_RTR6_claimedHostIsPaidOnceClaimed() public {
+        string memory fresh = "fresh.weather.xyz";
+        address freshVault = factory.addressOf(fresh);
+        _claimed(fresh, makeAddr("fresh owner"));
+        vm.prank(payer);
+        assertEq(router.payHost(fresh, freshVault, address(usdc), 0.01e6, "u1"), freshVault);
+    }
+
+    function test_RTR6_malformedHostStillReportsInvalidHost() public {
+        vm.prank(payer);
+        vm.expectRevert(abi.encodeWithSelector(PayeeRouter.InvalidHost.selector, "Bad.Host"));
+        router.payHost("Bad.Host", vault, address(usdc), 0.01e6, "u1");
     }
 
     function test_RTR1_paysTheHostsVault() public {
